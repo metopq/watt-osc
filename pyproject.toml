@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "watt-osc"
-version = "1.0.0"
-description = "Zero-dependency AI data center power-oscillation linter, spectral harmonic analyzer, phase-desynchronization optimizer, BESS sizer, and NERC Level 3 compliance engine."
+version = "1.1.0"
+description = "Zero-dependency AI data center power-oscillation linter, spectral harmonic analyzer, phase-desynchronization optimizer, BESS sizer, grid-SCR auditor, and NERC Level 3 engine."
 readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "Rashid" }]
@@ -18,10 +18,10 @@ keywords = [
     "nerc",
     "fft",
     "harmonics",
-    "gpu-cluster",
     "bess",
     "sarif",
     "mcp",
+    "zero-dependency",
 ]
 classifiers = [
     "Development Status :: 5 - Production/Stable",

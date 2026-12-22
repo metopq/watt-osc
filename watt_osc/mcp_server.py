@@ -8,6 +8,7 @@ from typing import Dict, List
 
 from . import __version__
 from .bess import size_bess
+from .grid_physics import analyze_grid_impact, compare_mitigations
 from .io_utils import compute_risk_score, load_jobs, load_profile, load_trace
 from .nerc import build_nerc_report
 from .spectral import analyze_spectral
@@ -63,6 +64,38 @@ TOOLS: List[Dict[str, object]] = [
         },
     },
     {
+        "name": "watt_osc_grid_impact",
+        "description": (
+            "Compute weak-grid Short-Circuit Ratio (SCR), estimated voltage swing (dV/V %), "
+            "THDL %, spectral entropy resonance class, and naive valley-padding waste."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "trace_path": {"type": "string"},
+                "short_circuit_mva": {"type": "number", "default": 1000.0},
+                "power_factor": {"type": "number", "default": 0.95},
+            },
+            "required": ["trace_path"],
+        },
+    },
+    {
+        "name": "watt_osc_compare_mitigations",
+        "description": (
+            "Compare No Mitigation vs. Dummy-Kernel Padding vs. Brute-Force BESS vs. "
+            "watt-osc Zero-Waste Stagger + Residual BESS with exact dollar/MWh deltas."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "jobs_path": {"type": "string"},
+                "target_ramp_mw_per_s": {"type": "number", "default": 5.0},
+                "electricity_usd_per_mwh": {"type": "number", "default": 65.0},
+            },
+            "required": ["jobs_path"],
+        },
+    },
+    {
         "name": "watt_osc_nerc_report",
         "description": "Generate NERC Level 3 Alert large-load readiness scorecard for a facility.",
         "inputSchema": {
@@ -103,6 +136,21 @@ def _handle_tool_call(name: str, args: Dict[str, object]) -> Dict[str, object]:
         trace = load_trace(str(args["trace_path"]))
         target = float(args.get("target_ramp_mw_per_s", 5.0))
         return size_bess(trace, target_ramp_mw_per_s=target)
+    if name == "watt_osc_grid_impact":
+        trace = load_trace(str(args["trace_path"]))
+        return analyze_grid_impact(
+            trace,
+            short_circuit_mva=float(args.get("short_circuit_mva", 1000.0)),
+            power_factor=float(args.get("power_factor", 0.95)),
+        )
+    if name == "watt_osc_compare_mitigations":
+        jobs, fs = load_jobs(str(args["jobs_path"]))
+        return compare_mitigations(
+            jobs,
+            fs,
+            target_ramp_mw_per_s=float(args.get("target_ramp_mw_per_s", 5.0)),
+            electricity_usd_per_mwh=float(args.get("electricity_usd_per_mwh", 65.0)),
+        )
     if name == "watt_osc_nerc_report":
         trace = load_trace(str(args["trace_path"]))
         profile = load_profile(str(args.get("profile", "balanced")))
@@ -170,7 +218,6 @@ def serve_stdio() -> int:
                     },
                 }
         elif msg_id is None:
-            # Notification — no response required
             continue
         else:
             resp = {

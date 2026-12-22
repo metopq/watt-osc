@@ -1,4 +1,4 @@
-"""Command-line interface for watt-osc."""
+"""Command-line interface for watt-osc v1.1.0."""
 
 from __future__ import annotations
 
@@ -9,11 +9,13 @@ from typing import Dict, List, Optional
 
 from . import __version__
 from .bess import size_bess
+from .grid_physics import analyze_grid_impact, compare_mitigations
 from .io_utils import compute_risk_score, load_jobs, load_profile, load_trace, save_trace_csv
 from .mcp_server import serve_stdio
 from .models import Finding
 from .nerc import build_nerc_report
 from .sarif import to_sarif
+from .scheduler_patch import emit_scheduler_patch
 from .simulator import simulate_trace
 from .spectral import analyze_spectral
 from .stagger import optimize_phase_stagger
@@ -149,6 +151,62 @@ def _cmd_bess(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_grid_impact(args: argparse.Namespace) -> int:
+    trace = load_trace(args.trace)
+    res = analyze_grid_impact(
+        trace,
+        short_circuit_mva=args.sc_mva,
+        power_factor=args.power_factor,
+        electricity_usd_per_mwh=args.price_mwh,
+    )
+    if args.format == "json":
+        rendered = json.dumps(res, indent=2)
+    else:
+        g, c, p = res["grid_strength"], res["spectral_coherence"], res["naive_padding_penalty"]
+        rendered = (
+            f"watt-osc grid-impact | SCR: {g['scr']} ({g['grid_class']})\n"
+            f"  Estimated dV/V:     {g['estimated_dv_pct']}% | Flicker Proxy: {g['flicker_severity_proxy']}x\n"
+            f"  THDL (0.1-20 Hz):   {c['thdl_pct_0_1_to_20hz']}% | Spectral Entropy: {c['spectral_entropy']} ({c['resonance_class']})\n"
+            f"  Naive Padding Cost: +{p['extra_avg_mw_to_flatten']} MW avg ({p['annual_wasted_mwh']:,.1f} MWh/yr = ${p['annual_wasted_usd']:,.0f}/yr wasted)"
+        )
+    _write_out(rendered, args.output)
+    return 0
+
+
+def _cmd_compare_mitigations(args: argparse.Namespace) -> int:
+    jobs, fs = load_jobs(args.jobs)
+    res = compare_mitigations(
+        jobs,
+        fs,
+        target_ramp_mw_per_s=args.target_ramp,
+        electricity_usd_per_mwh=args.price_mwh,
+        search_steps=args.search_steps,
+    )
+    if args.format == "json":
+        rendered = json.dumps(res, indent=2)
+    else:
+        s = res["strategies"]
+        adv = res["watt_osc_advantage"]
+        rendered = (
+            f"watt-osc compare-mitigations | {res['job_count']} jobs | Target |dP/dt|: {res['target_ramp_mw_per_s']} MW/s\n"
+            f"  1. No Mitigation:             swing {s['1_no_mitigation']['dynamic_range_mw']} MW | ramp {s['1_no_mitigation']['max_ramp_mw_per_s']} MW/s\n"
+            f"  2. Dummy-Kernel Padding:      +{s['2_dummy_kernel_padding']['energy_overhead_pct']}% energy | ${s['2_dummy_kernel_padding']['annual_energy_waste_usd']:,.0f}/yr WASTED\n"
+            f"  3. Brute-Force BESS Only:     {s['3_brute_force_bess_only']['rated_power_mw']} MW | CapEx ${s['3_brute_force_bess_only']['bess_capex_usd']:,.0f}\n"
+            f"  4. watt-osc Stagger + BESS:   0.0% waste | {s['4_watt_osc_stagger_plus_bess']['rated_power_mw']} MW | CapEx ${s['4_watt_osc_stagger_plus_bess']['bess_capex_usd']:,.0f}\n"
+            f"  -> Savings: ${adv['bess_capex_saved_usd']:,.0f} BESS CapEx saved + ${adv['annual_padding_waste_avoided_usd']:,.0f}/yr avoided energy waste"
+        )
+    _write_out(rendered, args.output)
+    return 0
+
+
+def _cmd_emit_patch(args: argparse.Namespace) -> int:
+    jobs, fs = load_jobs(args.jobs)
+    stagger = optimize_phase_stagger(jobs, fs, search_steps=args.search_steps)
+    rendered = emit_scheduler_patch(stagger["schedule"], fmt=args.format)
+    _write_out(rendered, args.output)
+    return 0
+
+
 def _cmd_simulate(args: argparse.Namespace) -> int:
     trace = simulate_trace(
         scenario=args.scenario,
@@ -198,16 +256,16 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_ana = sub.add_parser("analyze", help="Audit a power trace (time + spectral FFT/Welch).")
-    p_ana.add_argument("trace", help="Path to CSV or JSON power trace.")
-    p_ana.add_argument("--profile", default="balanced", help="strict, balanced, permissive, or JSON path.")
+    p_ana.add_argument("trace")
+    p_ana.add_argument("--profile", default="balanced")
     p_ana.add_argument("--format", choices=("text", "json", "sarif"), default="text")
-    p_ana.add_argument("--output", help="Write report to file instead of stdout.")
+    p_ana.add_argument("--output")
     p_ana.add_argument("--fail-on", choices=("error", "warning", "none"), default="error")
-    p_ana.add_argument("--github-output", help="Append GitHub Actions outputs to this file.")
+    p_ana.add_argument("--github-output")
     p_ana.set_defaults(func=_cmd_analyze)
 
     p_stag = sub.add_parser("stagger", help="Compute zero-waste phase shifts to cancel harmonics.")
-    p_stag.add_argument("jobs", help="Path to multi-job JSON specification.")
+    p_stag.add_argument("jobs")
     p_stag.add_argument("--search-steps", type=int, default=32)
     p_stag.add_argument("--include-waveforms", action="store_true")
     p_stag.add_argument("--format", choices=("text", "json"), default="text")
@@ -215,13 +273,38 @@ def build_parser() -> argparse.ArgumentParser:
     p_stag.set_defaults(func=_cmd_stagger)
 
     p_bess = sub.add_parser("bess-size", help="Size minimum BESS/supercap buffer for residual ramp.")
-    p_bess.add_argument("trace", help="Path to CSV or JSON power trace.")
-    p_bess.add_argument("--target-ramp", type=float, default=5.0, help="Target max |dP/dt| in MW/s.")
+    p_bess.add_argument("trace")
+    p_bess.add_argument("--target-ramp", type=float, default=5.0)
     p_bess.add_argument("--efficiency", type=float, default=0.90)
     p_bess.add_argument("--soc-window", type=float, default=0.80)
     p_bess.add_argument("--format", choices=("text", "json"), default="text")
     p_bess.add_argument("--output")
     p_bess.set_defaults(func=_cmd_bess)
+
+    p_grid = sub.add_parser("grid-impact", help="Analyze SCR, weak-grid dV/V%, THDL%, spectral entropy, and resonance.")
+    p_grid.add_argument("trace")
+    p_grid.add_argument("--sc-mva", type=float, default=1000.0)
+    p_grid.add_argument("--power-factor", type=float, default=0.95)
+    p_grid.add_argument("--price-mwh", type=float, default=65.0)
+    p_grid.add_argument("--format", choices=("text", "json"), default="text")
+    p_grid.add_argument("--output")
+    p_grid.set_defaults(func=_cmd_grid_impact)
+
+    p_cmp = sub.add_parser("compare-mitigations", help="Compare No Mitigation vs Padding vs BESS vs watt-osc Stagger+BESS.")
+    p_cmp.add_argument("jobs")
+    p_cmp.add_argument("--target-ramp", type=float, default=5.0)
+    p_cmp.add_argument("--price-mwh", type=float, default=65.0)
+    p_cmp.add_argument("--search-steps", type=int, default=32)
+    p_cmp.add_argument("--format", choices=("text", "json"), default="text")
+    p_cmp.add_argument("--output")
+    p_cmp.set_defaults(func=_cmd_compare_mitigations)
+
+    p_patch = sub.add_parser("emit-patch", help="Emit SLURM, Kubernetes, or ENV stagger manifests.")
+    p_patch.add_argument("jobs")
+    p_patch.add_argument("--format", choices=("env", "slurm", "k8s"), default="env")
+    p_patch.add_argument("--search-steps", type=int, default=32)
+    p_patch.add_argument("--output")
+    p_patch.set_defaults(func=_cmd_emit_patch)
 
     p_sim = sub.add_parser("simulate", help="Generate synthetic AI data center power waveform CSV.")
     p_sim.add_argument("--scenario", choices=("dominion", "allreduce", "checkpoint", "healthy"), default="dominion")
