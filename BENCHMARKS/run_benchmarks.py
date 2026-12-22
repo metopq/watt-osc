@@ -11,6 +11,10 @@ import time
 import tracemalloc
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 from watt_osc.bess import size_bess
 from watt_osc.forecasting import forecast_power
 from watt_osc.grid_physics import analyze_grid_impact, compare_mitigations

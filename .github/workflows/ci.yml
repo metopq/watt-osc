@@ -40,4 +40,4 @@ jobs:
           python3 -m watt_osc twin --campuses 2 --mw-per-campus 80 --output /tmp/twin.csv
 
       - name: Run reproducible benchmark suite
-        run: python3 benchmarks/run_benchmarks.py
+        run: PYTHONPATH=. python3 BENCHMARKS/run_benchmarks.py
