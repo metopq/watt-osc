@@ -203,7 +203,7 @@ To avoid external `numpy`/`scipy` dependencies while remaining exact and fast on
 For $M$ independent periodic job waveforms $p_1(t), \dots, p_M(t)$ of equal length $N$, the optimizer searches bounded circular shifts $s_m \in [0, \lfloor \tau_{m,\max} f_s \rfloor]$ (keeping Job 0 anchored at $s_0 = 0$ to minimize scheduling churn) to minimize:
 
 $$
-J(\mathbf{s}) = \sigma_{\text{AC}}(\mathbf{s}) + 0.35 \cdot \operatorname{Range}(\mathbf{s}) + 0.05 \cdot \max_t \left\vert{}\frac{d P_{\text{tot}}}{dt}\right\vert{}
+J(\mathbf{s}) = \sigma_{\text{AC}}(\mathbf{s}) + 0.35 \cdot \text{Range}(\mathbf{s}) + 0.05 \cdot \max_t \left\vert{}\frac{d P_{\text{tot}}}{dt}\right\vert{}
 $$
 
 subject to the **exact energy conservation identity**:
