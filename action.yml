@@ -1,0 +1,55 @@
+name: "watt-osc Power Oscillation Linter"
+description: "Audit AI data center power traces for 0.1-20 Hz grid oscillations, dP/dt spikes, BESS sizing, and NERC Level 3 risk."
+author: "Rashid"
+branding:
+  icon: "activity"
+  color: "yellow"
+
+inputs:
+  trace:
+    description: "Path to CSV or JSON power waveform trace file."
+    required: true
+  profile:
+    description: "Utility limit profile name (strict, balanced, permissive) or path to JSON profile."
+    required: false
+    default: "balanced"
+  format:
+    description: "Output format: text, json, or sarif."
+    required: false
+    default: "sarif"
+  output:
+    description: "Optional output file path for report/SARIF."
+    required: false
+    default: "watt-osc.sarif"
+  fail-on:
+    description: "Fail action when any finding meets or exceeds severity: error, warning, none."
+    required: false
+    default: "error"
+
+outputs:
+  risk-score:
+    description: "Composite oscillation risk score (0-100)."
+    value: ${{ steps.run.outputs.risk_score }}
+  finding-count:
+    description: "Total number of power-stability findings emitted."
+    value: ${{ steps.run.outputs.finding_count }}
+  report-path:
+    description: "Path to the generated report file."
+    value: ${{ steps.run.outputs.report_path }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run watt-osc audit
+      id: run
+      shell: bash
+      run: |
+        set -euo pipefail
+        PYTHONPATH="${GITHUB_ACTION_PATH}" python3 -m watt_osc analyze \
+          "${{ inputs.trace }}" \
+          --profile "${{ inputs.profile }}" \
+          --format "${{ inputs.format }}" \
+          --output "${{ inputs.output }}" \
+          --fail-on "${{ inputs.fail-on }}" \
+          --github-output "${GITHUB_OUTPUT}"
+        echo "report_path=${{ inputs.output }}" >> "${GITHUB_OUTPUT}"

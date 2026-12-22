@@ -1,0 +1,37 @@
+{
+  "name": "pjm_weak_substation_example",
+  "description": "Illustrative custom utility interconnection profile for a 230 kV AI campus.",
+  "max_ramp_mw_per_s": 3.5,
+  "max_dynamic_swing_pct": 15.0,
+  "max_crest_factor": 1.18,
+  "max_step_spike_pct": 8.0,
+  "bands": [
+    {
+      "name": "inter_area_mode",
+      "rule_id": "WOSC-F01",
+      "f_low_hz": 0.1,
+      "f_high_hz": 1.0,
+      "max_amplitude_pct": 3.0,
+      "severity": "error",
+      "rationale": "Inter-area electromechanical oscillation cap."
+    },
+    {
+      "name": "local_plant_mode",
+      "rule_id": "WOSC-F02",
+      "f_low_hz": 1.0,
+      "f_high_hz": 5.0,
+      "max_amplitude_pct": 2.5,
+      "severity": "error",
+      "rationale": "Local substation oscillation cap."
+    },
+    {
+      "name": "sub_synchronous_mode",
+      "rule_id": "WOSC-F03",
+      "f_low_hz": 5.0,
+      "f_high_hz": 20.0,
+      "max_amplitude_pct": 1.5,
+      "severity": "error",
+      "rationale": "Sub-synchronous control interaction cap (incl. 14.7-14.8 Hz)."
+    }
+  ]
+}
