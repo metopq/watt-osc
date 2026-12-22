@@ -1,5 +1,5 @@
 {
-  "version": "2.1.0",
+  "version": "2.2.0",
   "classification_legend": {
     "A": "Mathematically proven",
     "B": "Numerically verified (differential test against independent reference)",
@@ -128,6 +128,18 @@
       "evidence": "Explicitly disclosed as an open validation gap in RESEARCH/REAL_WORLD_DATASETS.md.",
       "confidence": "Not Yet Verified (Open Gap)",
       "known_limitations": "Public GPU traces (MIT Supercloud <=10 Hz, Alibaba no MW) and public grid traces (ORNL GESL) are unpaired."
+    },
+    {
+      "claim_id": "CLM-11",
+      "description": "Complex polygon-inequality analytical lower bound certifies irreducible AC RMS residual when a single dominant job exceeds the sum of all other job harmonic phasors.",
+      "classification": "A",
+      "mathematical_basis": "Triangle/polygon inequality in C: |sum_m P_m[k] e^{-j theta_m}| >= max(0, max_m |P_m[k]| - sum_{m != m*} |P_m[k]|).",
+      "source_code_ref": "watt_osc/discovery.py",
+      "test_ref": "tests/test_upgrades_8.py",
+      "dataset_ref": "Analytic balanced vs unbalanced sinusoidal multi-job clusters",
+      "evidence": "Verified exact 0.0 MW bound on balanced 4-job cluster and exact 20/sqrt(2)=14.1421 MW bound on 30 MW vs 5+5 MW cluster.",
+      "confidence": "High",
+      "known_limitations": "Lower bound is necessary for exact cancellation; bounded shift limits or precedence constraints can make achievable residual strictly higher than the unconstrained lower bound."
     }
   ]
 }

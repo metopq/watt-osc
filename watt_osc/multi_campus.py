@@ -44,6 +44,7 @@ class CampusWorkload:
 def optimize_multi_campus_placement(
     campuses: List[CampusNode],
     workloads: List[CampusWorkload],
+    carbon_price_usd_per_tonne: float = 0.0,
 ) -> Dict[str, object]:
     """Evaluate local execution vs. geographic migration under physical, network, and economic constraints."""
     campus_map = {c.campus_id: c for c in campuses}
@@ -62,8 +63,8 @@ def optimize_multi_campus_placement(
             raise ValueError(f"Unknown origin campus '{job.origin_campus_id}' for job '{job.job_id}'.")
         origin = campus_map[job.origin_campus_id]
         energy_mwh = job.power_mw * job.duration_h
-        base_cost = energy_mwh * origin.electricity_usd_per_mwh
         base_co2_t = energy_mwh * origin.carbon_g_per_kwh / 1000.0  # tCO2e
+        base_cost = energy_mwh * origin.electricity_usd_per_mwh + base_co2_t * carbon_price_usd_per_tonne
         total_baseline_cost += base_cost
         total_baseline_co2_t += base_co2_t
 
@@ -99,7 +100,8 @@ def optimize_multi_campus_placement(
             elec_usd = energy_mwh * cand.electricity_usd_per_mwh
             # Include minor WAN network transfer energy (~0.05 kWh/GB = 0.05 MWh/TB)
             wan_energy_usd = (job.dataset_tb * 0.05) * origin.electricity_usd_per_mwh
-            total_cand_cost = elec_usd + egress_usd + wan_energy_usd
+            cand_co2_t = energy_mwh * cand.carbon_g_per_kwh / 1000.0
+            total_cand_cost = elec_usd + egress_usd + wan_energy_usd + cand_co2_t * carbon_price_usd_per_tonne
 
             if total_cand_cost >= best_cost:
                 reasons.append(f"uneconomic(migrated=${total_cand_cost:,.0f}>=local=${base_cost:,.0f})")

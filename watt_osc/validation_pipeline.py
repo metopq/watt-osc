@@ -156,3 +156,35 @@ def run_validation_pipeline(
         result["provenance_notice"] = "Measured trace meets >=40 Hz DFR/PMU Nyquist requirement for 0.1-20 Hz audit."
 
     return result
+
+
+def load_fingrid_csv(path: str, nominal_mw: float = 100.0, droop_mw_per_hz: float = 20.0) -> TraceData:
+    """Parse Fingrid CC BY 4.0 0.1 s historical frequency CSV into a TraceData object.
+
+    Accepts two-column CSV (timestamp_s_or_iso, frequency_hz) and maps frequency
+    deviation onto an equivalent droop-response power trace for spectral validation,
+    preserving exact 10 Hz sampling metadata.
+    """
+    import csv
+    from pathlib import Path
+
+    p = Path(path)
+    ts: List[float] = []
+    vals: List[float] = []
+    with p.open("r", encoding="utf-8", newline="") as f:
+        reader = csv.reader(f)
+        header = next(reader, None)
+        idx = 0
+        for row in reader:
+            if len(row) < 2:
+                continue
+            try:
+                freq = float(row[-1])
+            except ValueError:
+                continue
+            ts.append(round(idx * 0.1, 4))
+            vals.append(max(0.0, nominal_mw + droop_mw_per_hz * (freq - 50.0)))
+            idx += 1
+    if len(vals) < 2:
+        raise ValueError(f"Fingrid CSV '{path}' contained fewer than 2 valid frequency samples.")
+    return TraceData(source=f"fingrid:{p.name}", timestamps_s=ts, power_mw=vals, sample_rate_hz=10.0)

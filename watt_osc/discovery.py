@@ -445,3 +445,52 @@ def optimize_robust_minimax(
             for j, s in zip(jobs, shifts)
         ],
     }
+
+
+def compute_harmonic_cancellation_bound(
+    jobs: List[JobWaveform],
+    sample_rate_hz: float,
+    max_bins: int = 16,
+) -> Dict[str, object]:
+    """Exact analytical lower bound on phase-cancellation residual via the complex polygon inequality.
+
+    For each harmonic bin k, by the triangle inequality in C, if the largest job phasor
+    exceeds the sum of all other job phasors (|P_max[k]| > sum_{m != max} |P_m[k]|),
+    then exact cancellation at frequency k is mathematically impossible for ANY phase
+    shifts, with exact irreducible residual amplitude:
+        A_min[k] = max(0, |P_max[k]| - sum_{m != max} |P_m[k]|).
+    """
+    if len(jobs) < 2:
+        raise ValueError("Need at least 2 jobs to compute harmonic cancellation bound.")
+    n = len(jobs[0].power_mw)
+    bins, job_phasors = _dft_top_k_bins(jobs, energy_capture=0.995, max_bins=max_bins)
+    half = n // 2
+    inv_n = 1.0 / n
+    df = sample_rate_hz / n
+
+    irreducible_bins: List[Dict[str, float]] = []
+    min_energy_sum = 0.0
+    for ki, b in enumerate(bins):
+        mags = [abs(job_phasors[m][ki]) for m in range(len(jobs))]
+        max_mag = max(mags)
+        other_sum = sum(mags) - max_mag
+        a_min = max(0.0, max_mag - other_sum)
+        weight = 1.0 if (n % 2 == 0 and b == half) else 2.0
+        min_energy_sum += weight * (a_min * a_min)
+        if a_min > 1e-9:
+            irreducible_bins.append(
+                {
+                    "frequency_hz": round(b * df, 4),
+                    "irreducible_amplitude_mw": round(weight * a_min * inv_n, 4),
+                    "dominant_job_share_pct": round(max_mag / max(sum(mags), 1e-12) * 100.0, 2),
+                }
+            )
+
+    ac_rms_lb = math.sqrt(min_energy_sum) * inv_n
+    return {
+        "evaluated_bins": len(bins),
+        "exact_cancellation_possible": len(irreducible_bins) == 0,
+        "irreducible_ac_rms_lower_bound_mw": round(ac_rms_lb, 4),
+        "irreducible_bins": irreducible_bins,
+        "hardware_required_certificate": len(irreducible_bins) > 0,
+    }
