@@ -66,11 +66,11 @@ Large-scale synchronous AI training clusters (AllReduce collectives, barrier syn
 | **NVIDIA DCGM / CNCF Kepler / Prometheus** | IT & GPU telemetry collectors | Native NVML/eBPF hardware instrumentation and fleet-scale TSDB storage. | High-rate (`>= 50 Hz`) spectral analysis (`0.1–20 Hz`), BESS C-rate/TCO sizing, and multi-job harmonic cancellation. |
 | **Schneider Electric / Vertiv** | Physical UPS, switchgear & DCIM | UL-listed physical power hardware, switchgear, and facility BMS/EPMS deployments. | Pre-hardware software staggering that quantifies exact residual BESS/supercap CapEx before procurement. |
 
-On identical simulated traces (`watt_osc/competitor_bench.py`), emulating publicly documented paradigms (`4-job synced cluster`, `5 MW/s` target ramp, `\$65/MWh`):
+On identical simulated traces (`watt_osc/competitor_bench.py`), emulating publicly documented paradigms (`4-job synced cluster`, `5 MW/s` target ramp, `$65/MWh`):
 - **1 Hz IT Scraping Emulation:** Nyquist $0.5\text{ Hz}$ — misses `14.7 Hz` Dominion-class mode (`aliasing_blind_spot = True`).
-- **Hardware-Only BESS Emulation:** Requires `38.15 MW` (`\$12.40M` CapEx, `\$16.74M` 10-yr TCO).
-- **Dummy-Kernel Floor Clamping Emulation:** Burns `13.92%` extra energy (`13.56 MW`, `\$7.72M/yr` wasted electricity).
-- **WATT-OSC Stagger + Residual BESS:** `-81.38%` AC RMS, `0.0%` periodic energy overhead, `10.47 MW` residual BESS (`\$2.63M` CapEx — `\$9.77M` CapEx saved, `\$12.55M` 10-yr TCO saved).
+- **Hardware-Only BESS Emulation:** Requires `38.15 MW` (`$12.40M` CapEx, `$16.74M` 10-yr TCO).
+- **Dummy-Kernel Floor Clamping Emulation:** Burns `13.92%` extra energy (`13.56 MW`, `$7.72M/yr` wasted electricity).
+- **WATT-OSC Stagger + Residual BESS:** `-81.38%` AC RMS, `0.0%` periodic energy overhead, `10.47 MW` residual BESS (`$2.63M` CapEx — `$9.77M` CapEx saved, `$12.55M` 10-yr TCO saved).
 
 ---
 
@@ -102,8 +102,8 @@ watt_osc/
   validation_pipeline.py # Provenance-gated (measured/simulated/synthetic) dataset pipeline + Fingrid 10 Hz CSV
   multi_campus.py        # Carbon-price, tariff, RTT, WAN, and GPU-headroom multi-campus placement
   scientific_audit.py    # Executable claim DB, MathJax lint, and adversarial audit runner
-  cli.py                 # 15-subcommand CLI interface
-  mcp_server.py          # Sandboxed 11-tool JSON-RPC 2.0 MCP server over stdio
+  cli.py                 # 16-subcommand CLI interface
+  mcp_server.py          # Sandboxed 12-tool JSON-RPC 2.0 MCP server over stdio
 ```
 
 ---
@@ -248,7 +248,7 @@ python3 -m watt_osc --help
 | `watt-osc audit` | Run executable claim DB, MathJax lint, and 7-vector adversarial audit |
 | `watt-osc sync-risk <jobs.json>` | Detect pairwise multi-job power synchronization correlation & risk |
 | `watt-osc tournament <jobs.json>` | Run constraint-gated 6-algorithm phase-optimization tournament |
-| `watt-osc mcp` | Launch sandboxed 11-tool JSON-RPC 2.0 MCP server over stdio |
+| `watt-osc mcp` | Launch sandboxed 12-tool JSON-RPC 2.0 MCP server over stdio |
 
 ---
 
@@ -299,7 +299,7 @@ Reproduce all benchmarks offline via `PYTHONPATH=. python3 BENCHMARKS/run_benchm
 | Welch PSD vs `scipy.signal.welch` | Max abs diff `9.24e-14` (`1.09e-15` relative) |
 | Sparse-harmonic phasor vs coordinate descent (`H-PHASOR-SPEED`) | `4.78x` speedup (`1.0` speed win rate, Cohen's $d = 1.517$) |
 | 1,000-job harmonic cancellation lower bound (`test_scalability_1000_jobs_harmonic_bound`) | `< 2.0 s` exact polygon bound computation |
-| 4-job cluster mitigation (`compare_mitigations`) | `-85.37%` AC RMS, `31.30 MW` BESS saved, `\$10.17M` CapEx / `\$13.87M` 10-yr TCO saved |
+| 4-job cluster mitigation (`compare_mitigations`) | `-85.37%` AC RMS, `31.30 MW` BESS saved, `$10.17M` CapEx / `$13.87M` 10-yr TCO saved |
 
 ---
 
@@ -326,7 +326,7 @@ PYTHONPATH=. python3 BENCHMARKS/run_benchmarks.py
 
 ## Y. Research Roadmap
 
-- **STABLE Track:** Maintain zero-dependency offline core, 73+ regression tests, green multi-Python CI, and strict claim verification.
+- **STABLE Track:** Maintain zero-dependency offline core, 78 regression tests, green multi-Python CI, and strict claim verification.
 - **RESEARCH Track:** Ingest anonymized `>= 50 Hz` utility DFR + GPU power traces to close `CLM-10`, evaluate MPC rolling-horizon schedulers under live LMP pricing, and expand hybrid thermal/supercap co-optimization.
 
 ---

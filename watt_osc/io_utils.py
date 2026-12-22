@@ -42,6 +42,13 @@ def load_trace(path: str | Path) -> TraceData:
     suffix = p.suffix.lower()
     if suffix == ".json":
         raw = json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict) or "power_mw" not in raw:
+            if isinstance(raw, dict) and "jobs" in raw:
+                raise ValueError(
+                    f"{p} is a multi-job cluster file (contains 'jobs'), not a single-trace file with 'power_mw'. "
+                    "Use 'sync-risk', 'stagger', or 'compare-mitigations', or pass a trace file with 'power_mw'."
+                )
+            raise ValueError(f"JSON trace {p} missing required 'power_mw' array.")
         power = [float(x) for x in raw["power_mw"]]
         fs = float(raw.get("sample_rate_hz", 0.0))
         if "timestamps_s" in raw and len(raw["timestamps_s"]) == len(power):
