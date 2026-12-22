@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "watt-osc"
-version = "1.1.0"
-description = "Zero-dependency AI data center power-oscillation linter, spectral harmonic analyzer, phase-desynchronization optimizer, BESS sizer, grid-SCR auditor, and NERC Level 3 engine."
+version = "2.1.0"
+description = "Zero-dependency AI data center power intelligence platform: FFT/Welch/STFT/Haar MRA, constrained phase optimization, hybrid BESS TCO, forecasting, and NERC/IEEE readiness."
 readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "Rashid" }]

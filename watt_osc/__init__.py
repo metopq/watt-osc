@@ -1,4 +1,4 @@
-"""watt-osc: AI data center power-oscillation linter and grid-stability toolkit."""
+"""watt-osc: Next-Generation AI Data Center Power Intelligence & Grid Stability Platform."""
 
-__version__ = "1.1.0"
+__version__ = "2.1.0"
 __author__ = "Rashid"

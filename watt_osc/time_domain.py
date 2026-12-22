@@ -1,4 +1,4 @@
-"""Time-domain stability metrics: dP/dt ramp rate, dynamic swing, crest factor, step spikes."""
+"""Engine 2 (Time-Domain) — dP/dt ramp rates (instant & rolling), swing, crest factor, persistence."""
 
 from __future__ import annotations
 
@@ -6,6 +6,24 @@ import math
 from typing import Dict, List, Tuple
 
 from .models import Finding, LimitProfile, TraceData
+
+
+def _rolling_max_ramp(timestamps_s: List[float], power_mw: List[float], window_s: float) -> float:
+    """Compute maximum average ramp rate (MW/s) over a sliding time window."""
+    n = len(timestamps_s)
+    if n < 2 or window_s <= 0:
+        return 0.0
+    max_r = 0.0
+    j = 0
+    for i in range(1, n):
+        while j < i - 1 and (timestamps_s[i] - timestamps_s[j + 1]) >= window_s:
+            j += 1
+        dt = timestamps_s[i] - timestamps_s[j]
+        if dt >= window_s * 0.8:
+            r = abs(power_mw[i] - power_mw[j]) / dt
+            if r > max_r:
+                max_r = r
+    return max_r
 
 
 def analyze_time_domain(
@@ -19,6 +37,8 @@ def analyze_time_domain(
 
     if n < 2:
         return {"sample_count": n}, findings
+    if not all(math.isfinite(x) for x in p) or not all(math.isfinite(x) for x in t):
+        raise ValueError("Non-finite (NaN/Inf) values detected in trace; run validate_trace first.")
 
     mean_mw = trace.mean_mw
     peak_mw = trace.peak_mw
@@ -27,16 +47,23 @@ def analyze_time_domain(
     dynamic_range_mw = peak_mw - min_mw
     dynamic_swing_pct = 100.0 * dynamic_range_mw / safe_mean
 
-    rms_mw = math.sqrt(sum(x * x for x in p) / n)
+    scale_p = max(abs(x) for x in p) or 1.0
+    rms_mw = scale_p * math.sqrt(sum((x / scale_p) ** 2 for x in p) / n)
     crest_factor = peak_mw / rms_mw if rms_mw > 0 else 1.0
 
-    # Ramp rates (dP/dt in MW/s) and step jumps (% of mean MW)
     max_ramp_up = 0.0
     max_ramp_down = 0.0
     max_ramp_ts = t[0]
     max_step_pct = 0.0
     max_step_ts = t[0]
     ramp_exceedances = 0
+
+    # Oscillation persistence: fraction of samples outside +/- 2% of mean
+    outside_2pct = 0
+    for val in p:
+        if abs(val - mean_mw) > 0.02 * safe_mean:
+            outside_2pct += 1
+    persistence_pct = 100.0 * outside_2pct / n
 
     for i in range(1, n):
         dt = t[i] - t[i - 1]
@@ -60,6 +87,8 @@ def analyze_time_domain(
             max_step_ts = t[i]
 
     max_abs_ramp = max(abs(max_ramp_up), abs(max_ramp_down))
+    ramp_1s = _rolling_max_ramp(t, p, 1.0)
+    ramp_5s = _rolling_max_ramp(t, p, 5.0)
 
     if max_abs_ramp > profile.max_ramp_mw_per_s:
         findings.append(
@@ -73,8 +102,8 @@ def analyze_time_domain(
                 unit="MW/s",
                 message=(
                     f"Maximum ramp rate reaches {max_abs_ramp:.2f} MW/s "
-                    f"(+{max_ramp_up:.2f} / {max_ramp_down:.2f} MW/s) across "
-                    f"{ramp_exceedances} intervals, exceeding {profile.max_ramp_mw_per_s:.2f} MW/s."
+                    f"(+{max_ramp_up:.2f} / {max_ramp_down:.2f} MW/s; 1s rolling {ramp_1s:.2f} MW/s) "
+                    f"across {ramp_exceedances} intervals, exceeding {profile.max_ramp_mw_per_s:.2f} MW/s."
                 ),
                 remediation=(
                     "Enable staggered job phase starts, gradient-accumulation smoothing, or "
@@ -160,7 +189,10 @@ def analyze_time_domain(
         "max_ramp_up_mw_per_s": round(max_ramp_up, 4),
         "max_ramp_down_mw_per_s": round(max_ramp_down, 4),
         "max_abs_ramp_mw_per_s": round(max_abs_ramp, 4),
+        "rolling_1s_ramp_mw_per_s": round(ramp_1s, 4),
+        "rolling_5s_ramp_mw_per_s": round(ramp_5s, 4),
         "ramp_exceedance_count": ramp_exceedances,
         "max_step_pct": round(max_step_pct, 3),
+        "oscillation_persistence_pct": round(persistence_pct, 2),
     }
     return summary, findings

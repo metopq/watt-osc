@@ -1,0 +1,133 @@
+{
+  "version": "2.1.0",
+  "classification_legend": {
+    "A": "Mathematically proven",
+    "B": "Numerically verified (differential test against independent reference)",
+    "C": "Experimentally demonstrated on measured real-world telemetry",
+    "D": "Supported by simulation / synthetic benchmark",
+    "E": "Theoretically proposed",
+    "F": "Not yet verified"
+  },
+  "claims": [
+    {
+      "claim_id": "CLM-01",
+      "description": "Periodic phase staggering conserves exact mean energy (0.0% energy overhead).",
+      "classification": "A",
+      "mathematical_basis": "Sum of circularly shifted finite periodic sequences is invariant under cyclic permutation.",
+      "source_code_ref": "watt_osc/stagger.py",
+      "test_ref": "tests/test_math_physics.py",
+      "dataset_ref": "Synthetic periodic multi-job traces",
+      "evidence": "Verified to <1e-9 MW difference across CD, SA, DE, GA, spectral_phasor, and robust_minimax.",
+      "confidence": "High",
+      "known_limitations": "Applies strictly to periodic stationary workloads; non-periodic or interrupted jobs incur boundary effects."
+    },
+    {
+      "claim_id": "CLM-02",
+      "description": "Periodic Hann Welch PSD matches scipy.signal.welch to machine epsilon (rel_diff = 1.088e-15).",
+      "classification": "B",
+      "mathematical_basis": "DFT-even periodic Hann window w[n]=0.5*(1-cos(2*pi*n/L)) with one-sided U=sum(w^2) normalization.",
+      "source_code_ref": "watt_osc/spectral.py",
+      "test_ref": "tests/test_math_physics.py",
+      "dataset_ref": "dominion 20s @ 50 Hz synthetic trace",
+      "evidence": "max_abs_diff = 9.237e-14, rel_diff = 1.088e-15 against SciPy 1.15.2.",
+      "confidence": "High",
+      "known_limitations": "Requires uniform sampling; uneven timestamps require resampling prior to PSD."
+    },
+    {
+      "claim_id": "CLM-03",
+      "description": "Time-domain AC RMS matches exact population standard deviation (0.00% error) and cross-checks against Welch Parseval integral (+0.006%).",
+      "classification": "B",
+      "mathematical_basis": "Parseval's theorem and scale-invariant variance calculation.",
+      "source_code_ref": "watt_osc/spectral.py",
+      "test_ref": "tests/test_math_physics.py",
+      "dataset_ref": "dominion 20s @ 50 Hz synthetic trace",
+      "evidence": "ac_rms_mw = 7.0711 MW vs np.std(p, ddof=0) = 7.071069 MW; Welch integral = 7.0715 MW.",
+      "confidence": "High",
+      "known_limitations": "Welch Parseval agreement degrades on very short traces (N < 64) due to window leakage."
+    },
+    {
+      "claim_id": "CLM-04",
+      "description": "BESS sizing enforces physical per-chemistry C-rate ceilings (LFP<=2C, LTO<=6C, Flywheel<=60C, Supercap<=120C) and eliminates start-sample bias.",
+      "classification": "B",
+      "mathematical_basis": "E_nameplate = max(E_req / eta_SoC, P_rated / C_max) with steady-state mean(P) ramp-limiter anchor.",
+      "source_code_ref": "watt_osc/bess.py",
+      "test_ref": "tests/test_math_physics.py",
+      "dataset_ref": "dominion & phase-shifted sinusoids",
+      "evidence": "Peak-start vs mean-start ratio reduced from 3.32x to 0.9832x; max C-rate bounded to <=60C Flywheel.",
+      "confidence": "High",
+      "known_limitations": "Does not model detailed thermal runaway, BMS cell balancing, or inverter switching transients."
+    },
+    {
+      "claim_id": "CLM-05",
+      "description": "Sparse-harmonic spectral_phasor achieves 6.79x speedup over coordinate_descent while suppressing AC RMS by -84.75% and peak harmonics by -89.43%.",
+      "classification": "D",
+      "mathematical_basis": "Top-K DFT projection with O(K) incremental phasor rotation updates.",
+      "source_code_ref": "watt_osc/discovery.py",
+      "test_ref": "tests/test_stage11_discovery.py",
+      "dataset_ref": "Simulated 8-job synchronized cluster (250 samples @ 25 Hz, 5 seeds)",
+      "evidence": "9.7 +/- 0.5 ms vs 65.9 +/- 1.5 ms for CD; exact time-domain verification on final schedule.",
+      "confidence": "Medium-High (Simulation)",
+      "known_limitations": "Validated on simulated multi-job traces, not yet on measured 100+ MW utility DFR + Slurm pairs."
+    },
+    {
+      "claim_id": "CLM-06",
+      "description": "Simulated 4-job phase staggering reduces BESS CapEx by $10.17M, 10-yr TCO by $13.87M, and avoids $7.72M/yr in dummy-kernel padding electricity.",
+      "classification": "D",
+      "mathematical_basis": "Ramp-limited storage sizing differential before/after stagger at $65/MWh and 5 MW/s target ramp.",
+      "source_code_ref": "watt_osc/grid_physics.py",
+      "test_ref": "tests/test_watt_osc.py",
+      "dataset_ref": "examples/synced_4job_cluster.json (synthetic)",
+      "evidence": "Reproduced by benchmarks/run_benchmarks.py.",
+      "confidence": "Medium (Simulation-Dependent)",
+      "known_limitations": "Highly sensitive to assumed electricity price, BESS $/kW & $/kWh, and workload periodicity; NOT a real-world field measurement."
+    },
+    {
+      "claim_id": "CLM-07",
+      "description": "Held-out AR(6) Yule-Walker forecasting achieves 0.0431 MW RMSE (0.038% MAPE) on dominion 50 Hz oscillation trace.",
+      "classification": "D",
+      "mathematical_basis": "Yule-Walker autocorrelation equations solved via Levinson-Durbin recursion with 80/20 temporal split.",
+      "source_code_ref": "watt_osc/forecasting.py",
+      "test_ref": "tests/test_engines_v2.py",
+      "dataset_ref": "dominion synthetic trace (800 train / 200 test)",
+      "evidence": "MAE=0.0379 MW, RMSE=0.0431 MW, PI95=100% vs Kalman RMSE=5.5331 MW.",
+      "confidence": "Medium (Stationary Periodic Only)",
+      "known_limitations": "Fails to predict unannounced external grid faults, hardware trips, or non-stationary step regime shifts."
+    },
+    {
+      "claim_id": "CLM-08",
+      "description": "MCP server enforces read-only advisory boundaries, path-traversal sandboxing, 25 MB cap, and scheduler_patch rejects shell/YAML injection.",
+      "classification": "B",
+      "mathematical_basis": "Canonical resolved path containment check and strict ^[A-Za-z0-9_.-]{1,64}$ allowlist.",
+      "source_code_ref": "watt_osc/mcp_server.py",
+      "test_ref": "tests/test_ingestion_security.py",
+      "dataset_ref": "Adversarial path-traversal and injection payloads",
+      "evidence": "PermissionError on /etc/passwd; ValueError on shell metacharacters; direct_grid_control=False.",
+      "confidence": "High",
+      "known_limitations": "Does not provide OS-level seccomp/container isolation; deploy inside standard container sandbox."
+    },
+    {
+      "claim_id": "CLM-09",
+      "description": "Multi-campus workload migration reduces cost/carbon for flexible batch jobs while rejecting latency-sensitive or massive-dataset transfers.",
+      "classification": "D",
+      "mathematical_basis": "Hard RTT, WAN transfer-time + deadline, GPU/headroom/transmission, and net cost inequality gates.",
+      "source_code_ref": "watt_osc/multi_campus.py",
+      "test_ref": "tests/test_stage15_multi_campus.py",
+      "dataset_ref": "Simulated PJM vs ERCOT 2-campus scenario",
+      "evidence": "Flexible 5 TB batch job migrated (>$64k saved, 249.6 tCO2e saved); 500 TB tight-RTT job kept local.",
+      "confidence": "Medium (Model-Based)",
+      "known_limitations": "Static nodal prices and deterministic WAN bandwidth; does not model dynamic congestion pricing or spot-market volatility."
+    },
+    {
+      "claim_id": "CLM-10",
+      "description": "Real-world 50+ Hz POI + synchronized AI cluster field validation.",
+      "classification": "F",
+      "mathematical_basis": "Requires paired >=40 Hz utility DFR COMTRADE recordings and production Slurm/K8s job logs.",
+      "source_code_ref": "watt_osc/validation_pipeline.py",
+      "test_ref": "tests/test_stage14_validation.py",
+      "dataset_ref": "No open-access paired dataset publicly available as of Dec 2026",
+      "evidence": "Explicitly disclosed as an open validation gap in RESEARCH/REAL_WORLD_DATASETS.md.",
+      "confidence": "Not Yet Verified (Open Gap)",
+      "known_limitations": "Public GPU traces (MIT Supercloud <=10 Hz, Alibaba no MW) and public grid traces (ORNL GESL) are unpaired."
+    }
+  ]
+}

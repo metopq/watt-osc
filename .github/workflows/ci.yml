@@ -24,13 +24,20 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Run unit and physics verification suite
+      - name: Run unit, physics, security, and CLI integration test suite
         run: python3 -m unittest discover -s tests -v
 
-      - name: Smoke test CLI & SARIF generation
+      - name: Smoke test v2.0.0 CLI commands and SARIF output
         run: |
           python3 -m watt_osc simulate --scenario dominion --output /tmp/dom.csv
+          python3 -m watt_osc validate /tmp/dom.csv --format json
           python3 -m watt_osc analyze /tmp/dom.csv --format sarif --output /tmp/dom.sarif --fail-on none
-          python3 -m watt_osc stagger examples/synced_4job_cluster.json --format json --output /tmp/stagger.json
+          python3 -m watt_osc stagger examples/synced_4job_cluster.json --method auto --format json --output /tmp/stagger.json
           python3 -m watt_osc bess-size /tmp/dom.csv --format json --output /tmp/bess.json
           python3 -m watt_osc nerc-report /tmp/dom.csv --capacity-mw 120 --voltage-kv 230 --format json --output /tmp/nerc.json
+          python3 -m watt_osc compliance /tmp/dom.csv --capacity-mw 120 --voltage-kv 230 --format json --output /tmp/comp.json
+          python3 -m watt_osc forecast /tmp/dom.csv --horizon 8 --format json --output /tmp/fc.json
+          python3 -m watt_osc twin --campuses 2 --mw-per-campus 80 --output /tmp/twin.csv
+
+      - name: Run reproducible benchmark suite
+        run: python3 benchmarks/run_benchmarks.py

@@ -1,368 +1,383 @@
-# watt-osc
+# watt-osc v2.1.0 — AI Data Center Power Intelligence & Grid Stability Platform
 
-**Zero-dependency AI data center power-oscillation linter, spectral harmonic analyzer, zero-waste phase-desynchronization optimizer, minimum-steel BESS sizer, and NERC Level 3 readiness engine.**
+[![CI](https://github.com/metopq/watt-osc/actions/workflows/ci.yml/badge.svg)](https://github.com/metopq/watt-osc/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/metopq/watt-osc)](https://github.com/metopq/watt-osc/releases)
+[![Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-watt--osc%20Action-blue?logo=github)](https://github.com/marketplace/actions/watt-osc-power-oscillation-linter)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
+[![Zero Dependencies](https://img.shields.io/badge/runtime%20deps-0%20(stdlib%20only)-brightgreen.svg)](pyproject.toml)
 
-> **One-line thesis:** Every other power-smoothing tool either *burns megawatt-hours* filling idle valleys with fake matrix multiplications, *locks you into one cloud/GPU vendor*, or *scrapes at 1–15 s* where 0.1–20 Hz grid oscillations vanish completely. **`watt-osc` cancels facility harmonics constructively with 0.0% wasted energy, runs completely offline in pure Python 3.10+ stdlib, and plugs directly into CI/CD, GitHub Code Scanning (SARIF 2.1.0), and AI SRE agents (MCP).**
+> **Zero-dependency Python 3.10+ engineering platform for auditing 0.1–20 Hz AI cluster power oscillations, zero-waste multi-job phase desynchronization, physically bounded BESS/hybrid storage sizing, held-out power forecasting, multi-standard grid readiness, and MCP/SARIF CI gating.**
 
-## Table of Contents
+---
 
- 1. [A. Why AI Data Centers Now Break Electrical Grids (2022–2026 Evidence)](#a-why-ai-data-centers-now-break-electrical-grids-20222026-evidence)
+## A. Executive Overview
 
- 2. [B. Competitor Deep-Dive & Exact Moat Matrix](#b-competitor-deep-dive--exact-moat-matrix)
+Large-scale AI training clusters (100+ MW to GW-class campuses) behave differently from traditional cloud data centers. Synchronized distributed training collectives (`AllReduce`, `AllGather`, gradient synchronization, and periodic checkpointing) cause tens to hundreds of megawatts to step up or drop within milliseconds to seconds. At the utility Point of Interconnection (POI), these coherent load swings can excite **0.1–20 Hz sub-synchronous and inter-area grid oscillations**, trigger protective relay disconnects, and impose severe ramp-rate stress on substation transformers and turbines.
 
- 3. [C. The `watt-osc` Moat: Zero-Waste Destructive Phase Interference](#c-the-watt-osc-moat-zero-waste-destructive-phase-interference)
+**watt-osc v2.1.0** is an open-source, zero-dependency Python 3.10+ engineering platform that bridges the gap between **IT workload schedulers (Slurm, Kubernetes, PyTorch/NCCL)** and **grid-stability power engineering**. It ingests high-frequency active-power telemetry (CSV, JSON, Prometheus `query_range`, NVIDIA DCGM CSV, IEEE COMTRADE ASCII), validates signal quality, runs exact frequency- and time-domain diagnostics, optimizes zero-energy-overhead phase staggering across independent jobs, sizes physically feasible energy storage (Flywheel, Supercapacitor, LTO, LFP, and Supercap+LFP hybrid), forecasts upcoming swings with held-out validation, and emits SARIF 2.1.0, JSON, and NERC/IEEE/IEC readiness reports.
 
- 4. [D. Architecture Overview](#d-architecture-overview)
+---
 
- 5. [E. Mathematical & Physics Specification](#e-mathematical--physics-specification)
+## B. The AI Data Center Grid Stability Problem
 
- 6. [F. Utility Limit Profiles & Rule Catalog](#f-utility-limit-profiles--rule-catalog)
+Real-world utility events documented in public grid-stability literature ([arXiv:2610.09060v1](https://arxiv.org/html/2610.09060v1), [NERC Level 3 Alert](https://www.dwt.com/blogs/energy--environmental-law-blog/2026/05/nerc-level-3-alert-large-loads-data-centers), [Microsoft Azure Compute](https://techcommunity.microsoft.com/blog/azurecompute/power-stabilization-for-ai-training-datacenters/4460937), [Oracle OCI](https://blogs.oracle.com/cloud-infrastructure/behind-the-scenes-gpu-power-smoothing-ai-training)) establish four distinct operational hazards:
 
- 7. [G. Verified Benchmark Results](#g-verified-benchmark-results)
+1. **Sub-Synchronous & Inter-Area Resonance (0.1–20 Hz):** Repeating training step loops and voltage-regulator interactions can inject narrowband energy into 0.1–2 Hz inter-area modes and 10–20 Hz sub-synchronous bands (e.g., documented 14.7–14.8 Hz oscillations on the Dominion Energy Virginia transmission grid in 2022–2023).
+2. **High-dP/dt Ramp Spikes:** Synchronized checkpoint writes or collective stalls can drop 40–75% of IT cluster load in $< 1\text{ s}$, driving multi-MW/s ramps at the POI.
+3. **Voltage Ride-Through & Mass Disconnection:** Documented ERCOT ride-through events ($>100\text{ MW}$), the July 2024 1,500 MW Virginia load-loss event, and July 2026 $>3{,}000\text{ MW}$ PJM/Northern Virginia disturbance underscore why utilities are tightening interconnection monitoring requirements.
+4. **Telemetry Blindness:** Standard IT power monitors (Prometheus/DCGM/Kepler at 1–15 s scrape intervals) have a Nyquist limit of $0.033\text{–}0.5\text{ Hz}$, making 1–20 Hz oscillations completely invisible or aliased without DFR/PMU-class ($\ge 40\text{ Hz}$) sampling.
 
- 8. [H. Installation & Quick Start](#h-installation--quick-start)
+---
 
- 9. [I. Complete CLI Reference](#i-complete-cli-reference)
+## C. Platform Capabilities & Engine Map
 
-10. [J. GitHub Actions & SARIF 2.1.0 Integration](#j-github-actions--sarif-210-integration)
+`watt-osc v2.1.0` is organized into 10 modular subsystems in `watt_osc/`:
 
-11. [K. MCP Server for AI SRE & Infrastructure Agents](#k-mcp-server-for-ai-sre--infrastructure-agents)
+| Engine | Module(s) | Core Capabilities |
+| :--- | :--- | :--- |
+| **1. Signal Intelligence** | `spectral.py` | Radix-2 FFT, Welch PSD (periodic Hann, machine-epsilon SciPy parity), Parseval AC RMS cross-check, STFT time-frequency drift & burst detection, Haar multiresolution analysis (MRA), interharmonic detection, aliasing diagnostics |
+| **2. Time-Domain & Grid Physics** | `time_domain.py`, `grid_physics.py` | Instantaneous & rolling 1s/5s ramp rates ($dP/dt$), oscillation persistence, $X/R$-aware voltage sag ($\Delta V/V$), SCR classification, Parseval THDL, strict three-phase analyzer (`analyze_three_phase` never fabricates omitted $V/Q/f$) |
+| **3. AI Cluster Workload Intelligence** | `workload.py` | Accelerator profiles (`nvidia_h100`, `nvidia_b200`, `nvidia_gb200_nvl72`, `amd_mi300x`, `tpu_v5p`), lag cross-correlation (`correlate_workload_power`), cluster synchronization risk scoring |
+| **4. Multi-Algorithm Phase Optimizer** | `stagger.py` | `coordinate_descent`, `simulated_annealing`, `differential_evolution`, and `auto` selector; periodic & non-periodic shift modes; precedence dependencies; priority weighting; `peak_cap_mw`; explicit `hardware_intervention_required` diagnostic |
+| **5. Predictive Power Intelligence** | `forecasting.py` | AR($p$) via Yule-Walker/Levinson-Durbin, Holt Double Exponential Smoothing, 1D Kalman Filter, CUSUM change-point detector, mandatory 80/20 held-out validation (`MAE`, `RMSE`, `MAPE`, 95% PI coverage) |
+| **6. Energy Storage & Hybrid TCO** | `bess.py` | Steady-state mean-anchored ramp-limiter sizing, hard per-chemistry C-rate ceilings (LFP $\le 2\text{C}$, LTO $\le 6\text{C}$, Flywheel $\le 60\text{C}$, Supercap $\le 120\text{C}$), 10-yr NPV lifecycle TCO, Supercap+LFP frequency-split hybrid design, ramp sensitivity sweep |
+| **7. Multi-Campus Digital Twin** | `simulator.py` | Deterministic synthetic scenarios (`healthy`, `dominion`, `checkpoint`, `allreduce`, `disconnect`), Gaussian noise seeding, multi-campus + renewable + disturbance substation digital twin (`simulate_campus_twin`) |
+| **8. Multi-Standard Readiness** | `compliance.py`, `nerc.py` | Structured readiness checks for NERC Level 3 / LLWG, IEEE 519-2022 (honest `UNVERIFIABLE_NEEDS_VI_WAVEFORMS` boundary), IEEE 2800-2022, and IEC 61000-4-30 with explicit non-certification disclaimer |
+| **9. Telemetry Ingestion & Validation** | `ingestion.py`, `io_utils.py` | Strict validator (`validate_trace`: NaN/Inf, negative MW, non-monotonic/duplicate timestamps, gaps, clock jitter, $4.5\sigma$ outliers); adapters for CSV, JSON, Prometheus `query_range`, NVIDIA DCGM CSV, IEEE COMTRADE ASCII |
+| **10. DevSecOps, Scheduler & MCP** | `cli.py`, `sarif.py`, `scheduler_patch.py`, `mcp_server.py` | 13 CLI subcommands, SARIF 2.1.0 CI gating, injection-safe Slurm/Kubernetes/ENV patch emitter, sandboxed stdio MCP server (`--allowed-root`, 25 MB cap, JSONL audit log, 9 read-only advisory tools) |
 
-12. [L. NERC Level 3 Alert Applicability & Readiness Engine](#l-nerc-level-3-alert-applicability--readiness-engine)
+---
 
-13. [M. Minimum-Steel BESS & Supercapacitor Sizing Model](#m-minimum-steel-bess--supercapacitor-sizing-model)
+## D. System Architecture & Data Flow
 
-14. [N. Input Data Schemas (CSV & JSON)](#n-input-data-schemas-csv--json)
+```mermaid
+flowchart LR
+    subgraph Sources["Telemetry & Workload Inputs"]
+        A1["DFR / PMU CSV & JSON"]
+        A2["IEEE COMTRADE ASCII"]
+        A3["Prometheus / DCGM CSV"]
+        A4["Multi-Job Cluster JSON"]
+    end
 
-15. [O. Limitations, Non-Goals & Safety Disclaimer](#o-limitations-non-goals--safety-disclaimer)
+    subgraph Core["watt-osc v2.1.0 Zero-Dependency Core"]
+        B1["ingestion.py\nValidation & Adapters"]
+        B2["spectral.py + time_domain.py\nFFT, Welch, STFT, Haar, Ramps"]
+        B3["grid_physics.py + workload.py\nX/R dV/V, 3-Phase, Sync Risk"]
+        B4["stagger.py\nCD / SA / DE Phase Optimizer"]
+        B5["bess.py + forecasting.py\nC-Rate Storage TCO + AR/Kalman"]
+        B6["compliance.py\nNERC / IEEE / IEC Readiness"]
+    end
 
-16. [P. Testing & Verification](#p-testing--verification)
+    subgraph Outputs["Artifacts & Integrations"]
+        C1["SARIF 2.1.0 & GitHub Action"]
+        C2["Slurm / K8s / ENV Patches"]
+        C3["JSON / Text Engineering Reports"]
+        C4["Sandboxed MCP Server (9 Tools)"]
+    end
 
-17. [Q. Roadmap & License](#q-roadmap--license)
-
-## A. Why AI Data Centers Now Break Electrical Grids (2022–2026 Evidence)
-
-Traditional enterprise data centers behaved like boring, flat electrical loads. Large-scale AI training clusters do the exact opposite: **thousands of GPUs execute tightly synchronized compute phases (`Forward` → `Backward` → `AllReduce` → `Checkpoint`)** and drop or surge hundreds of megawatts together within milliseconds.
-
-Documented bulk-power-system (BPS) events reviewed in the October 2026 literature (*AI Data Centers Meet Electrical Grids*, `arXiv:2610.09060v1`):
-
-| Period | Event Type | Scale / Frequency | What Happened | 
-| ----- | ----- | ----- | ----- | 
-| **2022–2023** | Sustained oscillation | **14.7–14.8 Hz** | Dominion data center load exhibited sustained sub-synchronous oscillations persisting for multiple months in synchrophasor measurements. | 
-| **2023–2025** | Repeated ride-through loss | **> 100 MW each (26 events)** | ERCOT identified 26 large electronic load ride-through events with 17%–95% indirect load reductions. | 
-| **July 2024** | Impulsive load loss | **\~1,500 MW** | A 230 kV transmission fault caused \~1.5 GW of data center load loss across 25–30 substations in the Eastern Interconnection. | 
-| **2025–2026** | Rapid disconnect | **> 1,000 MW** | Repeated customer-initiated reductions disconnected > 1 GW within seconds, prompting NERC's Level 3 Alert escalation. | 
-| **July 2026** | Largest recorded trip | **> 3,000 MW** | A transmission line fault in the PJM / Northern Virginia region disconnected > 3 GW of data center load (initial 2,970 MW + 1,099 MW secondary transfer). | 
-
-Simultaneously, **substation and steel lead times** (heavy-duty gas turbines backlogged toward 2031, generator step-up transformers \~144 weeks) have turned **power stability** — not chip FLOPs — into the binding constraint on AI scaling. Utilities no longer only ask *"how many megawatts?"*; they ask *"what is your* $dP/dt$ *ramp rate, what is your 0.1–20 Hz oscillation spectrum, and can you prove ride-through readiness?"*
-
-## B. Competitor Deep-Dive & Exact Moat Matrix
-
-Before writing a single line of code, every major commercial, hyperscaler, and open-source approach to AI data center power stability was audited for **what it actually solves** vs. **what is completely missing**:
-
-| Competitor / Approach | What It Does Well | What It Is Missing (The Gap) | How `watt-osc` Beats It | 
-| ----- | ----- | ----- | ----- | 
-| **Emerald AI (`Emerald Conductor`)** | Macro grid-demand flexibility; 30–40% curtailment in 30–60 s for utility stress events; utility-integrated SaaS. | Closed commercial platform; focuses on **minutes-to-hours curtailment**, not sub-second **0.1–20 Hz harmonic linting** or pre-launch CI gating. | Open-source MIT, offline, sub-second FFT/Welch spectral auditing, SARIF CI gates, and phase-stagger schedules. | 
-| **Oracle OCI AET Heartbeat** | Fast (\~5 ms) software loop injecting dummy kernels into idle GPU valleys to flatten short dips. | **Wastes real MWh** executing useless compute; tied to OCI runtime; reactive padding rather than solving multi-job synchronization. | **0.0% wasted energy** — cancels peaks and valleys by shifting real jobs out of phase. | 
-| **Microsoft + NVIDIA GB200 Hardware Smoothing** | Silicon-level minimum-power clamping with low job overhead on GB200/Blackwell racks. | **Hardware-locked** (doesn't protect H100/H200/MI300/TPU/mixed fleets); consumes extra floor energy; zero multi-job campus orchestration. | Vendor-neutral, fleet-agnostic, analyzes exported traces from *any* accelerator or PDU meter. | 
-| **CNCF Kepler + NVIDIA DCGM Exporter** | Great Prometheus/Grafana scraping and pod/container energy attribution. | Typical scrape intervals (**1–15 s**) violate Nyquist for 0.5–20 Hz oscillations (**aliasing trap**); zero $dP/dt$ or harmonic compliance logic. | Built-in **WOSC-S01 sampling/aliasing detector**, pure-Python FFT/Welch PSD, and NERC readiness reporting. | 
-| **Commercial DCIM (EcoStruxure IT, Sunbird, Nlyte, FNT)** | 3D rack digital twins, asset lifecycle, static thermal/kW threshold alarms. | Blind to ML collective timing (`AllReduce`, checkpoint waves) and sub-second AC ripple waveforms. | Bridges ML job traces directly to electrical-grid bands and storage sizing. | 
-| **ETAP / PSCAD / Power Simulators** | Deep EMT/phasor electrical engineering modeling. | Expensive proprietary licenses; completely disconnected from SLURM/K8s job YAMLs, GitHub Actions, and MCP agents. | Lightweight CLI + GitHub Action + JSON-RPC 2.0 MCP server runnable in milliseconds. | 
-
-## C. The `watt-osc` Moat: Zero-Waste Destructive Phase Interference
-
-Most power-smoothing ideas make a painful trade-off:
-
-* **Valley filling (dummy kernels):** Flattens the waveform by *burning more electricity* when GPUs are idle.
-
-* **Floor clamping (hardware minimum power):** Flattens the waveform by *throwing away thermal headroom* and inflating PUE.
-
-* **Oversized batteries (brute-force BESS):** Flattens the waveform by *buying millions of dollars of steel and LFP/supercapacitors* that sit mostly underutilized.
-
-**`watt-osc` attacks the root cause first:** synchronized phase alignment.
-
-Suppose 4 independent 25 MW LLM training pods each oscillate between 17 MW (`AllReduce` valley) and 27 MW (`GEMM` plateau) every 2 seconds:
-
-* **In-phase (synchronized):** All 4 peaks and valleys add constructively → **42.99 MW dynamic swing**, **936.68 MW/s ramp rate**, **16.68 MW AC RMS**.
-
-* **Out-of-phase (`watt-osc stagger`):** Circular phase shifts $\Delta \tau_k$ align Pod 2's valley under Pod 1's peak → **18.91 MW dynamic swing (−56.02%)**, **222.78 MW/s ramp rate (−76.22%)**, **4.80 MW AC RMS (−71.21%)** — while **total megawatt-hours consumed remain strictly identical (0.0% overhead)**.
-
-Only *after* eliminating free software-cancelable harmonics do you run `watt-osc bess-size` to buy the **minimum residual steel** needed.
-
-## D. Architecture Overview
-
-`watt-osc` is structured as a clean, modular, **zero-dependency Python 3.10+ package** (\~100% stdlib: `math`, `cmath`, `csv`, `json`, `argparse`, `pathlib`, `sys`, `dataclasses`).
-
-```
-watt-osc/
-├── LICENSE                         # MIT License (Copyright 2026 Rashid)
-├── pyproject.toml                  # Zero-dependency package metadata & console script
-├── action.yml                      # Marketplace-ready GitHub composite action (<125-char desc)
-├── README.md                       # This A-to-Z reference manual
-├── .github/workflows/ci.yml        # Python 3.10 / 3.11 / 3.12 test + smoke matrix
-├── examples/
-│   ├── dominion_class_14_7hz.csv   # 14.75 Hz sub-synchronous + 0.5 Hz beat sample trace
-│   ├── synced_4job_cluster.json    # 4 synchronized 25 MW LLM training job waveforms
-│   └── grid_policy.json            # Custom utility interconnection profile example
-├── watt_osc/
-│   ├── __init__.py                 # Version & author metadata
-│   ├── __main__.py                 # `python3 -m watt_osc` entry point
-│   ├── models.py                   # LimitProfile, FrequencyBand, TraceData, Finding, JobWaveform
-│   ├── spectral.py                 # Hann window, iterative Radix-2 FFT, Welch PSD, band audit
-│   ├── time_domain.py              # dP/dt ramp rate, dynamic swing, crest factor, step jumps
-│   ├── stagger.py                  # Coordinate-descent zero-waste phase-cancellation solver
-│   ├── bess.py                     # Rate-limited envelope residual → MW/MWh/C-rate/CapEx sizer
-│   ├── nerc.py                     # NERC Level 3 Alert large-load readiness scorecard
-│   ├── sarif.py                    # SARIF 2.1.0 generator for GitHub Code Scanning
-│   ├── simulator.py                # Deterministic waveform simulator (4 real-world scenarios)
-│   ├── io_utils.py                 # CSV/JSON trace, profile, and job loaders + risk scoring
-│   ├── mcp_server.py               # Zero-dependency JSON-RPC 2.0 MCP server (stdio)
-│   └── cli.py                      # Full argparse CLI (`analyze`, `stagger`, `bess-size`, ...)
-└── tests/
-    └── test_watt_osc.py            # 11 unit, physics, SARIF, MCP, and CLI end-to-end tests
-
+    A1 & A2 & A3 --> B1
+    B1 --> B2 & B3 & B5
+    B2 & B3 --> B6
+    A4 --> B4
+    B4 --> B5
+    B2 & B6 --> C1
+    B4 --> C2
+    B3 & B5 & B6 --> C3
+    B1 & B2 & B4 & B5 & B6 --> C4
 ```
 
-## E. Mathematical & Physics Specification
+---
 
-### 1. Time-Domain Stability Metrics (`time_domain.py`)
+## E. Forensic Engineering Corrections (v1.1.0 to v2.0.0)
 
-Given sampled facility power $P(t_i)$ in megawatts (MW) for $i = 0, \dots, N-1$:
+Before designing v2.0.0, a complete forensic audit (`AUDIT/INITIAL_FINDINGS.md`) reproduced four mathematical and physical defects in v1.1.0. Every defect was fixed, verified against independent NumPy/SciPy references (`MATH/PHYSICS_VERIFICATION.md`), and locked behind regression tests:
 
-* **Mean Power:**
-  
+| Audit ID | v1.1.0 Defect | Reproduced v1.1.0 Output | v2.0.0 Fix & Verified Output |
+| :--- | :--- | :--- | :--- |
+| **F-01** | **Parseval AC RMS (+24% error):** Summed squared coherent-gain-scaled Hann FFT amplitudes directly instead of exact time-domain AC RMS + Welch Parseval integral | `8.7679 MW` vs true `7.0711 MW` (**+24.00% error**) | Exact time-domain AC RMS `7.0711 MW` (**0.00% error**) + Welch Parseval cross-check `7.0715 MW` (**+0.006%**) |
+| **F-02** | **Welch PSD Window Mismatch:** Used symmetric Hann (`N-1`) instead of periodic Hann (`N`) | `0.1752%` relative error vs `scipy.signal.welch` | Periodic Hann default; matches `scipy.signal.welch` to `max_abs_diff = 9.237e-14`, `rel_diff = 1.088e-15` (machine epsilon) |
+| **F-03** | **Impossible BESS C-Rate:** Sized energy solely from transient integral without enforcing physical chemistry C-rate ceilings | `4,573.64C` (`14.0838 MW / 0.003079 MWh`) | Hard per-chemistry C-rate ceilings (`LFP <= 2C`, `LTO <= 6C`, `Flywheel <= 60C`, `Supercap <= 120C`); yields feasible `60.0C` Flywheel (`0.23473 MWh`) |
+| **F-04** | **BESS Start-Sample Bias:** Initialized ramp-limiter reference to `P[0]` instead of steady-state `mean(P)` | Peak-start vs mean-start energy ratio **3.32x** | Mean-anchored steady-state initialization; ratio reduced to **0.9832x** |
 
-  $$
-  \mu_P = \frac{1}{N} \sum_{i=0}^{N-1} P_i
-  $$
+---
 
-* **RMS Power & Crest Factor:**
-  
+## F. Mathematical Foundations & Physics Models
 
-  $$
-  P_{\text{rms}} = \sqrt{\frac{1}{N} \sum_{i=0}^{N-1} P_i^2}, \qquad \text{CF} = \frac{\max_i P_i}{P_{\text{rms}}}
-  $$
+Full derivations and assumptions live in [`MATH/MATHEMATICAL_FOUNDATIONS.md`](MATH/MATHEMATICAL_FOUNDATIONS.md). All equations below use GitHub-safe MathJax syntax.
 
-* **Dynamic Swing (% of mean):**
-  
+### 1. Periodic Hann Welch PSD & Parseval AC RMS (`spectral.py`)
 
-  $$
-  S_{\%} = 100 \times \frac{\max_i P_i - \min_i P_i}{\mu_P}
-  $$
-
-* **Maximum Slew / Ramp Rate (**$dP/dt$ **in MW/s):**
-  
-
-  $$
-  R_{\max} = \max_{1 \le i < N} \left\vert{} \frac{P_i - P_{i-1}}{t_i - t_{i-1}} \right\vert{}
-  $$
-
-* **Single-Interval Step Discontinuity (% of mean):**
-  
-
-  $$
-  \Delta_{\max,\%} = \max_{1 \le i < N} \left( 100 \times \frac{\vert{}P_i - P_{i-1}\vert{}}{\mu_P} \right)
-  $$
-
-### 2. Spectral Analysis (`spectral.py`)
-
-To avoid external `numpy`/`scipy` dependencies while remaining exact and fast on traces up to tens of thousands of samples:
-
-* **DC Removal & Hann Windowing:**
-  
-
-  $$
-  x_w[n] = (P[n] - \mu_P) \cdot \frac{1}{2}\left(1 - \cos\left(\frac{2\pi n}{N-1}\right)\right)
-  $$
-
-* **Iterative Cooley–Tukey Radix-2 FFT** (zero-padded to next power of 2, $N_{\text{FFT}} = 2^{\lceil \log_2 N \rceil}$):
-  
-
-  $$
-  X[k] = \sum_{n=0}^{N_{\text{FFT}}-1} x_w[n] \, e^{-j 2\pi k n / N_{\text{FFT}}}
-  $$
-
-* **Single-Sided Coherent-Gain-Corrected Amplitude Spectrum (MW):**
-  
-
-  $$
-  A[k] = \frac{2 \, \vert{}X[k]\vert{}}{\sum_n w[n]} \quad \text{for } 1 \le k < \frac{N_{\text{FFT}}}{2}
-  $$
-
-* **Welch's Averaged Periodogram (MW²/Hz):** 50% overlapping segments with Hann window power normalization $U = \sum_n w[n]^2$, integrated trapezoidally over each critical frequency band to yield band RMS MW:
-  
-
-  $$
-  P_{\text{band,rms}} = \sqrt{\int_{f_{\text{low}}}^{f_{\text{high}}} S_{xx}(f)\,df}
-  $$
-
-* **Nyquist Guardrail:** If $f_s / 2 < 20.0\text{ Hz}$ (i.e., $f_s < 40\text{ Hz}$), `WOSC-S01` warns that Dominion-class modes (5–20 Hz) alias or disappear.
-
-### 3. Zero-Waste Phase-Desynchronization Objective (`stagger.py`)
-
-For $M$ independent periodic job waveforms $p_1(t), \dots, p_M(t)$ of equal length $N$, the optimizer searches bounded circular shifts $s_m \in [0, \lfloor \tau_{m,\max} f_s \rfloor]$ (keeping Job 0 anchored at $s_0 = 0$ to minimize scheduling churn) to minimize:
+For a detrended segment $x_k[n]$ of length $L$ with periodic Hann window $w[n] = 0.5\left(1 - \cos\left(\frac{2\pi n}{L}\right)\right)$ and window power $U = \sum_{n=0}^{L-1} w[n]^2$, the one-sided Welch power spectral density is:
 
 $$
-J(\mathbf{s}) = \sigma_{\text{AC}}(\mathbf{s}) + 0.35 \cdot \text{Range}(\mathbf{s}) + 0.05 \cdot \max_t \left\vert{}\frac{d P_{\text{tot}}}{dt}\right\vert{}
+S_{xx}(f_m) = \frac{g_m}{K f_s U} \sum_{k=0}^{K-1} \left| \sum_{n=0}^{L-1} w[n]\, x_k[n]\, e^{-j 2\pi m n / L} \right|^2
 $$
 
-subject to the **exact energy conservation identity**:
+where $g_m = 1$ for DC and Nyquist bins and $g_m = 2$ for interior one-sided bins. By Parseval's theorem, the integrated Welch AC RMS agrees with the exact time-domain AC standard deviation:
 
 $$
-\frac{1}{N} \sum_{n=0}^{N-1} \sum_{m=1}^{M} p_m\big((n - s_m) \bmod N\big) \equiv \frac{1}{N} \sum_{n=0}^{N-1} \sum_{m=1}^{M} p_m(n)
+\sigma_{\text{AC}} = \sqrt{\frac{1}{N}\sum_{n=0}^{N-1}\left(P[n] - \bar{P}\right)^2} \approx \sqrt{\sum_{m \ge 1} S_{xx}(f_m)\,\Delta f}
 $$
 
-Two passes of coordinate descent converge cleanly in milliseconds with **strictly 0.0% energy overhead**.
+### 2. $X/R$-Aware Voltage Sag Estimation (`grid_physics.py`)
 
-### 4. Residual Storage Sizing (`bess.py`)
-
-A ramp-rate-limited target envelope $P_{\text{grid}}[i]$ clamps $\vert{}P_{\text{grid}}[i] - P_{\text{grid}}[i-1]\vert{} \le R_{\text{target}} \Delta t$. The storage unit absorbs the residual:
+At a Point of Interconnection with short-circuit capacity $S_{\text{SC}}$ (MVA), impedance ratio $X/R$, active load step $\Delta P$, and reactive load step $\Delta Q$ (measured via `analyze_three_phase` when available, or estimated from assumed power factor $\cos\phi$ with an explicit assumption note):
 
 $$
-P_{\text{bess}}[i] = P_{\text{load}}[i] - P_{\text{grid}}[i]
+\frac{\Delta V}{V} \approx \frac{\Delta P \cdot R_{\text{pu}} + \Delta Q \cdot X_{\text{pu}}}{S_{\text{SC}}}, \quad R_{\text{pu}} = \frac{1}{\sqrt{1 + (X/R)^2}}, \quad X_{\text{pu}} = \frac{X/R}{\sqrt{1 + (X/R)^2}}
 $$
 
-Cumulative trapezoidal integration weighted by $\sqrt{\eta_{\text{RTE}}}$ on charge/discharge yields usable energy $E_{\text{usable}}$ (MWh), nameplate energy $E_{\text{nameplate}} = E_{\text{usable}} / \text{DoD}$, effective C-rate $C = P_{\text{rated}} / E_{\text{nameplate}}$, hardware class recommendation (supercapacitors vs. LTO/high-power LFP vs. standard LFP), and indicative CapEx.
+### 3. Zero-Waste Multi-Objective Phase Desynchronization (`stagger.py`)
 
-## F. Utility Limit Profiles & Rule Catalog
+For $M$ independent periodic job waveforms $p_1(t), \dots, p_M(t)$ of length $N$, `stagger.py` searches bounded integer shifts $s_m \in [0, \lfloor \tau_{m,\max} f_s \rfloor]$ (with Job 0 anchored at $s_0 = 0$, honoring any precedence dependency $s_b \ge s_a$) to minimize:
 
-### Built-in Profiles
+$$
+J(\mathbf{s}) = \sigma_{\text{AC}}(\mathbf{s}) + 0.35 \cdot \text{Range}(\mathbf{s}) + 0.05 \cdot \max_n \left|\frac{dP_{\mathbf{s}}}{dt}\right| + 0.25 \cdot A_{\text{peak}}(\mathbf{s})
+$$
 
-| Profile | Max `|dP/dt|` | Max Swing | Max Crest | Max Step | Typical Use Case |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| **`strict`** | 2.0 MW/s | 10.0% | 1.12 | 5.0% | Weak-grid, islanded, or behind-the-meter gas/SMR sites |
-| **`balanced`** *(default)* | 5.0 MW/s | 20.0% | 1.22 | 10.0% | Standard hyperscale AI campus interconnection |
-| **`permissive`** | 15.0 MW/s | 35.0% | 1.40 | 20.0% | Strong high-SCR bulk transmission node with dedicated BESS |
+subject to exact energy conservation in periodic mode:
 
-Pass any custom JSON file via `--profile examples/grid_policy.json`.
+$$
+\frac{1}{N} \sum_{n=0}^{N-1} \sum_{m=1}^{M} p_m((n - s_m) \bmod N) = \frac{1}{N} \sum_{n=0}^{N-1} \sum_{m=1}^{M} p_m(n)
+$$
 
-### Rule Catalog
+### 4. Physically Bounded Storage Sizing & 10-Year NPV TCO (`bess.py`)
 
-| Rule ID | Domain | Default Severity | What It Detects | 
-| ----- | ----- | ----- | ----- | 
-| `WOSC-T01` | Time | `error` | Peak ramp rate `|dP/dt|` exceeds profile limit (MW/s). | 
-| `WOSC-T02` | Time | `error` | Peak-to-trough dynamic swing exceeds profile limit (% of mean MW). | 
-| `WOSC-T03` | Time | `warning` | Crest factor (`peak / RMS`) exceeds limit (spiky duty cycle). | 
-| `WOSC-T04` | Time | `warning` | Single-sample step discontinuity exceeds limit (% of mean MW). | 
-| `WOSC-F01` | Frequency | `error` | Inter-area electromechanical band (**0.1–1.0 Hz**) excess amplitude. | 
-| `WOSC-F02` | Frequency | `error` | Local plant / `AllReduce` band (**1.0–5.0 Hz**) excess amplitude. | 
-| `WOSC-F03` | Frequency | `error` | Sub-synchronous band (**5.0–20.0 Hz**, incl. 14.7–14.8 Hz) excess amplitude. | 
-| `WOSC-F04` | Frequency | `warning` | Ultra-low-frequency checkpoint/phase band (**0.01–0.1 Hz**) excess amplitude. | 
-| `WOSC-S01` | Sampling | `warning` | Sample rate `< 40 Hz` (Nyquist `< 20 Hz`) — risks aliasing 5–20 Hz modes. | 
+A mean-anchored ramp limiter computes required buffer power $P_{\text{bess}}(t) = P_{\text{load}}(t) - P_{\text{grid}}(t)$ and integrates usable energy $E_{\text{req}}$ (MWh). To prevent impossible C-rate recommendations, nameplate energy for chemistry $c$ with maximum continuous rate $C_{\max,c}$ and usable SoC window $\eta_{\text{SoC}}$ is enforced as:
 
-## G. Verified Benchmark Results
+$$
+E_{\text{nameplate}, c} = \max\left(\frac{E_{\text{req}}}{\eta_{\text{SoC}}}, \; \frac{P_{\text{rated}}}{C_{\max, c}}\right)
+$$
 
-All outputs below were generated directly by running `watt-osc v1.1.0` in Python 3.11 against the bundled `examples/` traces:
+---
 
-### 1. Dominion-Class Oscillation Audit (`examples/dominion_class_14_7hz.csv`)
+## G. Reproducible Experimental Benchmarks
 
-```
-watt-osc v1.1.0 | Risk Score: 98/100
-Profile: balanced | Source: examples/dominion_class_14_7hz.csv
-Mean: 100.0 MW | Peak: 113.8465 MW | Swing: 27.693% | Max |dP/dt|: 503.15 MW/s | AC Ripple: 8.768%
-Findings (5):
-  [ERROR]   WOSC-T01 Excessive power ramp rate (dP/dt) — 503.15 MW/s vs 5.00 MW/s limit
-  [ERROR]   WOSC-T02 Peak-to-trough dynamic swing — 27.7% vs 20.0% limit
-  [WARNING] WOSC-T04 Abrupt single-interval load discontinuity — 10.06% vs 10.00% limit
-  [ERROR]   WOSC-F01 inter_area_mode (0.1-1.0 Hz) — 0.488 Hz at 7.72 MW (7.72% vs 4.00%)
-  [ERROR]   WOSC-F03 sub_synchronous_mode (5.0-20.0 Hz) — 14.746 Hz at 5.98 MW (5.98% vs 2.00%)
+All benchmarks below were executed offline via `python3 benchmarks/run_benchmarks.py` on **Linux 6.12.105+ (x86_64, 2 vCPUs, Python 3.11.2)** with 3 repetitions per measurement. Raw logs and methodology are archived in [`BENCHMARKS/RESULTS.md`](BENCHMARKS/RESULTS.md).
 
-```
+### 1. Optimizer Comparison (8 Synchronized Jobs, 250 Samples, 0.0% Energy Overhead)
 
-### 2. Zero-Waste Phase Desynchronization (`examples/synced_4job_cluster.json`)
+| Method | Wall Time (ms) | Speedup vs CD | Dynamic Range | AC RMS | Max Ramp ($dP/dt$) | Peak Harmonic |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `simulated_annealing` | **235.2 ms** | **4.19x** | **-80.40%** | **-89.67%** | -86.11% | **-93.79%** |
+| `differential_evolution` | 422.9 ms | 2.33x | -76.42% | -86.03% | -85.97% | -92.54% |
+| `coordinate_descent` | 985.7 ms | 1.00x | -80.39% | -88.66% | **-86.23%** | -93.48% |
+| `auto` (selects best) | 1,622.6 ms | 0.61x | **-80.40%** | **-89.67%** | -86.11% | **-93.79%** |
 
-```
-watt-osc stagger | Jobs: 4 | Energy Overhead: 0.0% (zero-waste)
-  Dynamic Range: 42.994 -> 18.9085 MW (56.02% reduction)
-  AC RMS:        16.6762 -> 4.8007 MW (71.21% reduction)
-  Max |dP/dt|:   936.68 -> 222.7825 MW/s (76.22% reduction)
-  Peak Harmonic: 18.2113 -> 4.3444 MW (76.14% reduction)
-Optimal Phase Schedule:
-  - llm-train-01 (hall-a-pod-1): shift +0.0 s (0 samples)
-  - llm-train-02 (hall-a-pod-2): shift +1.32 s (33 samples)
-  - llm-train-03 (hall-a-pod-3): shift +0.64 s (16 samples)
-  - llm-train-04 (hall-a-pod-4): shift +1.68 s (42 samples)
+### 2. Held-Out Power Forecasting (800 Train / 200 Test on `dominion` 50 Hz)
 
-```
+| Model | Held-Out MAE (MW) | Held-Out RMSE (MW) | Held-Out MAPE | 95% PI Coverage |
+| :--- | ---: | ---: | ---: | ---: |
+| **`ar_yule_walker` (AR-6)** | **0.0379 MW** | **0.0431 MW** | **0.038%** | **100.0%** |
+| `kalman_1d` | 4.8686 MW | 5.5331 MW | 4.869% | 95.0% |
+| `holt_double_exp` | 4.8726 MW | 5.5374 MW | 4.873% | 95.0% |
 
-### 3. Minimum-Steel Storage Sizing (`bess-size`)
+### 3. Mitigation Economics (4-Job Cluster, Target Ramp 5.0 MW/s, \$65/MWh)
 
-```
-watt-osc bess-size | Target |dP/dt|: 5.0 MW/s
-  Rated Power:      14.0838 MW
-  Usable Energy:    0.002463 MWh
-  Nameplate Energy: 0.003079 MWh (C-rate 4573.64C)
-  Recommended Tech: Rack-level supercapacitors / ultracapacitors (sub-second pulse duty)
-  Indicative CapEx: $2,113,432
+| Metric | Baseline (Synced) | After Phase Stagger | Measured Savings |
+| :--- | ---: | ---: | ---: |
+| Dynamic Power Swing | Baseline | **-77.32%** | Zero energy overhead (`0.0%`) |
+| AC RMS Ripple | Baseline | **-85.37%** | Sub-synchronous suppression |
+| Peak Ramp Rate ($dP/dt$) | Baseline | **-74.76%** | Reduced POI stress |
+| Required BESS Power | Baseline | **-31.3028 MW** | **\$10,173,410** CapEx saved |
+| 10-Year Storage TCO | Baseline | Reduced | **\$13,867,351** 10-yr TCO saved |
+| Dummy-Kernel Padding Waste | Naive floor clamping | Eliminated | **\$7,721,178/yr** electricity avoided |
 
-```
+### 4. Runtime & Memory Scalability (`analyze_time_domain` + `analyze_spectral`)
 
-### 4. NERC Level 3 Readiness Packet (`nerc-report`)
+| Trace Length | Mean Wall Time | Peak Traced Memory |
+| ---: | ---: | ---: |
+| 1,000 samples (20 s @ 50 Hz) | 145.2 ms | 217.7 KB |
+| 4,000 samples (80 s @ 50 Hz) | 824.2 ms | 839.9 KB |
+| 16,000 samples (320 s @ 50 Hz) | 3,963.3 ms | 3,334.3 KB |
 
-```
-watt-osc nerc-report | Status: ACTION_REQUIRED | Readiness: 25.0%
-Facility: 120.0 MW @ 230.0 kV | In-Scope: True
-  [PASS] NERC-L3-01: Dynamic fault recording / high-speed power telemetry (>= 40 Hz)
-  [FAIL] NERC-L3-02: No unmitigated 0.1-20 Hz harmonic violations
-  [FAIL] NERC-L3-03: Ramp-rate (dP/dt) and dynamic swing within interconnection envelope
-  [WARN] NERC-L3-04: Documented telemetry & mitigation evidence ready for utility/RC review
+---
 
-```
 
-## H. Installation & Quick Start
+### 5. Stage 11–17 Research, Adversarial Hardening & Tournament Verification (`v2.1.0`)
 
-Zero external dependencies — Python 3.10+ only:
+- **Sparse-Harmonic Phasor & Robust Minimax (`watt_osc/discovery.py`):** Adapts power-electronics harmonic phase-shifting to heterogeneous AI workloads via $O(K)$ incremental DFT phasor updates (`9.7 +/- 0.5 ms`, **6.79x faster** than `coordinate_descent`, `-84.75%` AC RMS, `-89.43%` peak harmonic) and bounded ±80 ms jitter minimax refinement (`worst_jitter_ac = 5.63 MW`). Full prior-art attribution in [`RESEARCH/SCIENTIFIC_DISCOVERY.md`](RESEARCH/SCIENTIFIC_DISCOVERY.md).
+- **6-Algorithm Constraint-Enforcing Tournament (`watt_osc/tournament.py`):** Compares `coordinate_descent`, `simulated_annealing`, `differential_evolution`, `genetic_algorithm`, `spectral_phasor`, and `robust_minimax` under identical precedence/shift/peak constraints and automatically disqualifies any candidate with `constraint_violations > 0` ([`RESEARCH/ALGORITHM_TOURNAMENT.md`](RESEARCH/ALGORITHM_TOURNAMENT.md)).
+- **Adversarial Hardening (`ADV-01` to `ADV-06`):** Eliminated float64 overflow at `1e155`, enforced `math.isfinite` & `fs > 0` guards across core engines, enforced physical BESS parameter domains, and added cyclic dependency DAG detection ([`RESEARCH/ADVERSARIAL_TESTING.md`](RESEARCH/ADVERSARIAL_TESTING.md)).
+- **Real-World Validation Pipeline & Open Gap (`watt_osc/validation_pipeline.py`):** Enforces strict provenance separation (`measured` / `simulated` / `synthetic`) and catalogs 6 public datasets (ORNL GESL, Fingrid, MIT Supercloud, Alibaba, Google Power Data, NASA PCoE) with explicit disclosure of the open paired 50+ Hz POI + AI-schedule field gap ([`RESEARCH/REAL_WORLD_DATASETS.md`](RESEARCH/REAL_WORLD_DATASETS.md)).
+- **Multi-Campus Grid Intelligence (`watt_osc/multi_campus.py`):** Models nodal prices, renewable surplus, GPU/transmission headroom, RTT latency, and WAN egress/transfer deadlines—migrating flexible batch jobs while rejecting latency-sensitive or multi-hundred-TB migrations ([`RESEARCH/MULTI_CAMPUS_INTELLIGENCE.md`](RESEARCH/MULTI_CAMPUS_INTELLIGENCE.md)).
+- **Scientific Claim Verification & External-Lab Challenge:** Every claim is classified `A`–`F` in [`RESEARCH/CLAIM_VERIFICATION_DB.json`](RESEARCH/CLAIM_VERIFICATION_DB.json) and stress-tested in [`FINAL_AUDIT/INDEPENDENT_CHALLENGE.md`](FINAL_AUDIT/INDEPENDENT_CHALLENGE.md).
 
-```
+---
+
+## H. Competitor Intelligence & Honest Positioning
+
+Detailed technical dossiers and sources are documented in [`RESEARCH/COMPETITOR_RESEARCH.md`](RESEARCH/COMPETITOR_RESEARCH.md), [`RESEARCH/COMPETITIVE_MATRIX.md`](RESEARCH/COMPETITIVE_MATRIX.md), and [`RESEARCH/COMPETITIVE_GAP_ANALYSIS.md`](RESEARCH/COMPETITIVE_GAP_ANALYSIS.md). `watt-osc` does **not** replace commercial EMT simulators, live utility DR orchestration, or hardware telemetry daemons—it fills the unaddressed **open-source, zero-dependency spectral audit + zero-waste phase-staggering + CI/MCP engineering layer** between them.
+
+| Platform / Category | Core Strength (Where Competitor Leads) | Documented Limitation | Where `watt-osc v2.1.0` Differentiates |
+| :--- | :--- | :--- | :--- |
+| **ETAP / PowerFactory / PSCAD / OpenDSS / pandapower** | Full AC 3-phase EMT/RMS transient power-flow, relay coordination, fault studies | Proprietary licenses (ETAP/PSCAD/PF); no AI job-schedule phase optimizer or Slurm/K8s patch emitter | Zero-dependency Python CLI/CI/MCP; couples AI job-level phase optimization directly to spectral & BESS impact |
+| **Emerald AI / EPRI DCFlex** | Closed-loop real-time utility demand-response (DR) orchestration & live GPU power capping | Commercial SaaS; targets minute-to-hour DR curtailment rather than 0.1–20 Hz sub-synchronous FFT auditing | Open-source MIT; 0.1–20 Hz spectral/STFT/Haar auditing and zero-energy-waste phase staggering |
+| **Microsoft Azure / Oracle OCI / NVIDIA GB200 Power Smoothing** | Hardware-level rack capacitors, silicon power governors, hyperscaler-scale burn-in | Proprietary, vendor/cloud-locked; dummy-kernel floor clamping wastes MWh | Vendor-neutral across NVIDIA/AMD/TPU; achieves oscillation reduction with 0.0% energy overhead |
+| **CNCF Kepler / DCGM / Prometheus / Grafana** | Live low-overhead kernel/GPU/cluster scraping and dashboards | 1–15 s default scrape intervals (Nyquist $\le 0.5\text{ Hz}$) miss 1–20 Hz oscillations; no BESS sizing or stagger solver | Ingests Prometheus/DCGM exports + COMTRADE; adds spectral, STFT, forecasting, BESS TCO, and SARIF gating |
+| **Commercial DCIM (EcoStruxure, Sunbird, Nlyte, Vertiv)** | Facility asset management, breaker/PDU hierarchy, thermal/UPS monitoring | Enterprise licensing; slow polling; lacks AI collective-aware phase scheduling | Lightweight developer/grid-engineer tool that runs offline in CI pipelines in $<1\text{ s}$ |
+
+---
+
+## I. Installation & Requirements
+
+- **Runtime:** Python `3.10+` (**zero external runtime dependencies** — standard library only).
+- **Optional Verification Dependencies:** `numpy` and `scipy` (used only in optional differential verification tests; skipped automatically if absent).
+
+```bash
 git clone https://github.com/metopq/watt-osc.git
 cd watt-osc
 pip install -e .
-
 ```
 
 Or run directly without installing:
 
-```
-python3 -m watt_osc simulate --scenario dominion --output dom.csv
-python3 -m watt_osc analyze dom.csv --profile balanced
-python3 -m watt_osc stagger examples/synced_4job_cluster.json
-python3 -m watt_osc bess-size dom.csv --target-ramp 5.0
-python3 -m watt_osc nerc-report dom.csv --capacity-mw 120 --voltage-kv 230
-
+```bash
+python3 -m watt_osc --version
 ```
 
-## I. Complete CLI Reference
+---
 
-| Command | Purpose | Key Flags | 
-| ----- | ----- | ----- | 
-| `watt-osc analyze <trace>` | Full time-domain + FFT/Welch spectral audit. | `--profile`, `--format {text,json,sarif}`, `--output`, `--fail-on {error,warning,none}`, `--github-output` | 
-| `watt-osc stagger <jobs.json>` | Compute zero-waste circular phase shifts across jobs. | `--search-steps`, `--include-waveforms`, `--format {text,json}`, `--output` | 
-| `watt-osc bess-size <trace>` | Size minimum MW/MWh/C-rate buffer & CapEx estimate. | `--target-ramp`, `--efficiency`, `--soc-window`, `--format {text,json}`, `--output` | 
-| `watt-osc simulate` | Generate deterministic test waveforms (`dominion`, `allreduce`, `checkpoint`, `healthy`). | `--scenario`, `--duration`, `--sample-rate`, `--base-mw`, `--output` | 
-| `watt-osc nerc-report <trace>` | Generate NERC Level 3 Alert applicability & readiness JSON/text packet. | `--profile`, `--capacity-mw`, `--voltage-kv`, `--format {text,json}`, `--output` | 
-| `watt-osc mcp` | Start line-delimited JSON-RPC 2.0 MCP server on stdio. | *(none)* | 
+## J. Quick Start (60-Second End-to-End Walkthrough)
 
-## J. GitHub Actions & SARIF 2.1.0 Integration
+```bash
+# 1. Generate a synthetic 14.7 Hz Dominion-class oscillation trace (50 Hz, 20 s)
+python3 -m watt_osc simulate --scenario dominion --output dominion.csv
 
-Gate every training-cluster power benchmark or synthetic rollout trace automatically in CI:
+# 2. Validate telemetry quality (NaN/Inf, gaps, clock jitter, outliers)
+python3 -m watt_osc validate dominion.csv --format json
 
+# 3. Run full time-domain + Welch/STFT/Haar spectral audit and export SARIF
+python3 -m watt_osc analyze dominion.csv --profile balanced --format sarif --output dominion.sarif --fail-on none
+
+# 4. Optimize zero-waste phase shifts on a 4-job synchronized AI cluster
+python3 -m watt_osc stagger examples/synced_4job_cluster.json --method auto --format text
+
+# 5. Size physically feasible storage (C-rate bounded + 10-yr NPV TCO + Hybrid)
+python3 -m watt_osc bess-size dominion.csv --target-ramp 5.0 --format text
+
+# 6. Run held-out AR(p)/Holt/Kalman power forecast + CUSUM change-point detection
+python3 -m watt_osc forecast dominion.csv --horizon 10 --format text
+
+# 7. Generate multi-standard readiness report (NERC Level 3, IEEE 519/2800, IEC 61000-4-30)
+python3 -m watt_osc compliance dominion.csv --capacity-mw 120 --voltage-kv 230 --format text
 ```
-name: AI Power Stability Gate
+
+---
+
+## K. Complete CLI Reference (13 Subcommands)
+
+| Command | Purpose | Key Flags |
+| :--- | :--- | :--- |
+| `watt-osc simulate` | Generate deterministic synthetic power traces | `--scenario {healthy,dominion,checkpoint,allreduce,disconnect}`, `--duration`, `--sample-rate`, `--base-mw`, `--noise-sigma`, `--seed`, `--output` |
+| `watt-osc validate` | Telemetry data-quality & clock-jitter check | `--strict`, `--format {text,json}` |
+| `watt-osc analyze` | Full time-domain + Welch/STFT/Haar spectral audit | `--profile {strict,balanced,permissive,<path>}`, `--format {text,json,sarif}`, `--fail-on {error,warning,none}`, `--strict-validation`, `--output` |
+| `watt-osc stagger` | Zero-waste multi-job phase-desynchronization solver | `--method {auto,coordinate_descent,simulated_annealing,differential_evolution}`, `--non-periodic`, `--peak-cap-mw`, `--search-steps`, `--format`, `--output` |
+| `watt-osc bess-size` | C-rate-bounded BESS/Flywheel/Supercap & hybrid TCO sizer | `--target-ramp`, `--rte`, `--soc-window`, `--electricity-usd-mwh`, `--format`, `--output` |
+| `watt-osc grid-impact` | $X/R$-aware voltage sag, SCR, THDL, & padding waste audit | `--short-circuit-mva`, `--power-factor`, `--x-over-r`, `--electricity-usd-mwh`, `--format`, `--output` |
+| `watt-osc forecast` | Held-out AR($p$)/Holt/Kalman forecast + CUSUM | `--horizon`, `--train-ratio`, `--ar-order`, `--format`, `--output` |
+| `watt-osc compare-mitigations` | Side-by-side CapEx, 10-yr TCO & padding-waste economics | `--target-ramp`, `--electricity-usd-mwh`, `--format`, `--output` |
+| `watt-osc emit-patch` | Generate injection-safe scheduler phase-shift patches | `--method`, `--format {env,slurm,k8s}`, `--output` |
+| `watt-osc twin` | Multi-campus + renewable + disturbance digital twin | `--campuses`, `--mw-per-campus`, `--output` |
+| `watt-osc compliance` | Multi-standard readiness (NERC L3, IEEE 519/2800, IEC) | `--capacity-mw`, `--voltage-kv`, `--format`, `--output` |
+| `watt-osc nerc-report` | Backward-compatible NERC Level 3 readiness report | `--capacity-mw`, `--voltage-kv`, `--format`, `--output` |
+| `watt-osc mcp` | Launch sandboxed JSON-RPC 2.0 stdio MCP server | `--allowed-root <dir>`, `--audit-log <file.jsonl>` |
+
+---
+
+## L. Python API Quick Reference
+
+```python
+from watt_osc.models import PROFILES, JobWaveform
+from watt_osc.simulator import simulate_trace, simulate_multi_job_cluster
+from watt_osc.ingestion import validate_trace
+from watt_osc.time_domain import analyze_time_domain
+from watt_osc.spectral import analyze_spectral
+from watt_osc.stagger import optimize_phase_stagger
+from watt_osc.bess import size_bess
+from watt_osc.forecasting import forecast_power
+from watt_osc.compliance import build_compliance_report
+
+trace = simulate_trace("dominion", duration_s=20.0, sample_rate_hz=50.0, base_mw=100.0)
+quality = validate_trace(trace, strict=True)
+t_sum, t_findings = analyze_time_domain(trace, PROFILES["balanced"])
+s_sum, s_findings = analyze_spectral(trace, PROFILES["balanced"])
+bess = size_bess(trace, target_ramp_mw_per_s=5.0)
+fc = forecast_power(trace, horizon_steps=10)
+comp = build_compliance_report(trace, t_sum, s_sum, t_findings + s_findings, capacity_mw=120.0, voltage_kv=230.0)
+```
+
+---
+
+## M. Telemetry Ingestion & Data Formats
+
+- **CSV (`io_utils.py`):** Columns `timestamp_s,power_mw` (or `time,mw`).
+- **JSON (`io_utils.py`):** `{"sample_rate_hz": 50.0, "timestamps_s": [...], "power_mw": [...]}`.
+- **Prometheus `query_range` JSON (`ingestion.load_prometheus_json`):** Parses matrix result series directly into `TraceData`.
+- **NVIDIA DCGM CSV (`ingestion.load_dcgm_csv`):** Aggregates per-GPU watt telemetry (`DCGM_FI_DEV_POWER_USAGE`) into cluster MW.
+- **IEEE COMTRADE ASCII (`ingestion.load_comtrade_ascii`):** Reads `.cfg` + `.dat` disturbance fault recorder pairs with linear channel scaling (`a * raw + b`).
+- **Validation (`ingestion.validate_trace`):** Checks finite values (`NaN`/`Inf`), non-negative power, strict timestamp monotonicity, duplicate timestamps, gap counts, clock jitter %, and $4.5\sigma$ statistical outliers.
+
+---
+
+## N. Phase Optimization: When It Works & When Hardware Is Required
+
+Phase desynchronization is **not a universal silver bullet**. `watt-osc v2.1.0` explicitly distinguishes feasible vs. infeasible regimes:
+
+- **Works Well:** Multiple independent, periodic training jobs (e.g., 4–16 concurrent pre-training or RLHF runs) with bounded start-time or checkpoint-window flexibility ($\tau_{\max} \ge 0.5 T_{\text{cycle}}$). Achieves 75–94% oscillation/harmonic reduction with **0.0% energy overhead** and preserves intra-job distributed synchronization.
+- **Requires Hardware Intervention (`hardware_intervention_required: true`):**
+  - A **single monolithic job** spanning the entire campus (no independent phase degrees of freedom).
+  - **Aperiodic mass disconnect / emergency trip** events (`disconnect` scenario).
+  - **Strict `peak_cap_mw` limits** below the minimum achievable staggered envelope.
+  - In these regimes, `stagger.py` sets `hardware_intervention_required = True` and recommends coupling with `bess.py` (Flywheel, Supercapacitor, or Supercap+LFP hybrid storage).
+
+---
+
+## O. Energy Storage Sizing, Hybrid Design & Economics
+
+`bess.py` models four physical storage technologies with explicit C-rate ceilings, cycle/calendar aging, O&M, and 10-year discounted NPV TCO:
+
+| Technology | Max Continuous C-Rate | Best Regime |
+| :--- | ---: | :--- |
+| **LFP Battery** | $\le 2.0\text{C}$ | Multi-minute energy shifting & slow ramp limiting |
+| **LTO Battery** | $\le 6.0\text{C}$ | High-cycle 10–60 s checkpoint buffering |
+| **High-Speed Kinetic Flywheel** | $\le 60.0\text{C}$ | Sub-second to multi-second oscillation damping |
+| **Supercapacitor Bank** | $\le 120.0\text{C}$ | Millisecond–second sub-synchronous ripple absorption |
+
+When a trace mixes high-frequency ripple with sustained ramp energy, `bess.py` also computes a **Hybrid Supercapacitor + LFP** frequency-split design and a multi-point `target_ramp_mw_per_s` sensitivity sweep.
+
+---
+
+## P. Multi-Standard Compliance Readiness & Honest Scope Boundaries
+
+`compliance.py` evaluates traces against four documented industry frameworks:
+
+1. **NERC Level 3 Alert / LLWG (2026):** Checks facility applicability ($\ge 20\text{ MW}$ at $\ge 60\text{ kV}$), DFR/PMU sampling adequacy ($\ge 40\text{ Hz}$), and sub-synchronous oscillation severity.
+2. **IEEE 519-2022:** Explicitly returns **`UNVERIFIABLE_NEEDS_VI_WAVEFORMS`** when only active-power ($P$) traces are supplied—because true IEEE 519 harmonic compliance requires 3-phase voltage/current ($V/I$) waveforms at kHz sampling, never active-power proxies.
+3. **IEEE 2800-2022:** Evaluates ramp-rate stability bounds and disturbance ride-through telemetry readiness.
+4. **IEC 61000-4-30:** Evaluates data-quality integrity (clock jitter, gaps, non-finite samples).
+
+> **Non-Certification Disclaimer:** `watt-osc` is an engineering readiness and pre-screening diagnostic tool. It does **not** issue legal, regulatory, or utility interconnection certifications, and does not replace licensed Professional Engineer (PE) EMT/RMS studies.
+
+---
+
+## Q. GitHub Actions CI/CD & SARIF 2.1.0 Integration
+
+Add `watt-osc` directly to any GitHub Actions workflow using the published Marketplace Action:
+
+```yaml
+name: Power Stability Gate
 on: [push, pull_request]
 
-permissions:
-  contents: read
-  security-events: write
-
 jobs:
-  power-audit:
+  watt-osc-audit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: metopq/watt-osc@v1
-        id: osc
+      - uses: metopq/watt-osc@v2.1.0
         with:
-          trace: examples/dominion_class_14_7hz.csv
+          trace: examples/dominion_trace.csv
           profile: balanced
           format: sarif
           output: watt-osc.sarif
@@ -371,160 +386,99 @@ jobs:
         if: always()
         with:
           sarif_file: watt-osc.sarif
-
 ```
-
-Outputs exposed to downstream workflow steps: `risk-score`, `finding-count`, `report-path`.
-
-## K. MCP Server for AI SRE & Infrastructure Agents
-
-Register `watt-osc` in any MCP-compatible client (Claude Desktop, Cursor, custom SRE orchestrators):
-
-```
-{
-  "mcpServers": {
-    "watt-osc": {
-      "command": "python3",
-      "args": ["-m", "watt_osc", "mcp"]
-    }
-  }
-}
-
-```
-
-Exposed MCP tools:
-
-* `watt_osc_analyze` — audit any CSV/JSON trace against a utility limit profile
-
-* `watt_osc_stagger` — compute optimal zero-waste phase shifts for a multi-job JSON cluster
-
-* `watt_osc_bess_size` — calculate minimum MW/MWh/C-rate buffer and hardware class
-
-* `watt_osc_nerc_report` — generate NERC Level 3 Alert readiness scorecards
-
-## L. NERC Level 3 Alert Applicability & Readiness Engine
-
-The `nerc-report` subcommand checks the proposed 2026 NERC Large Loads Working Group (LLWG) computational-load criteria:
-
-* Aggregate connected load **≥ 20 MW**
-
-* Point of interconnection (POI) voltage **≥ 60 kV**
-
-* Computational load **≥ 1 MW**
-
-It validates whether your telemetry meets dynamic fault recording thresholds (≥ 40 Hz), whether 0.1–20 Hz harmonics and $dP/dt$ ramp rates fall inside limits, and exports an auditable JSON packet for utility Planning Coordinators (PCs) and Transmission Planners (TPs).
-
-## M. Minimum-Steel BESS & Supercapacitor Sizing Model
-
-Rather than guessing battery sizes from nameplate IT capacity, `watt-osc bess-size` integrates only the *unsmoothed residual waveform* above your target ramp rate:
-
-* **C-rate > 10C:** Recommends **rack-level supercapacitors / ultracapacitors** (sub-second pulse duty).
-
-* **2C < C-rate ≤ 10C:** Recommends **high-power LFP / LTO or hybrid supercap + BESS**.
-
-* **C-rate ≤ 2C:** Recommends **standard utility LFP BESS**.
-
-Default indicative CapEx assumptions (configurable in Python API): `$280/kWh` energy + `$150/kW` power conversion system.
-
-## N. Input Data Schemas (CSV & JSON)
-
-### CSV Trace (`analyze`, `bess-size`, `nerc-report`)
-
-Auto-detects time (`time`, `timestamp_s`, `t`, `ts`) and power (`power_mw`, `mw`, or `watts` — automatically converts watts → MW).
-
-```
-timestamp_s,power_mw
-0.000000,100.0000
-0.020000,105.7642
-0.040000,103.1128
-
-```
-
-### Multi-Job JSON (`stagger`)
-
-```
-{
-  "sample_rate_hz": 25.0,
-  "jobs": [
-    {
-      "job_id": "llm-train-01",
-      "rack_group": "hall-a-pod-1",
-      "priority": 1,
-      "max_shift_s": 2.0,
-      "power_mw": [27.0, 27.2, 17.0, 17.0]
-    }
-  ]
-}
-
-```
-
-## O. Limitations, Non-Goals & Safety Disclaimer
-
-1. **Software linter, not a hardware protection relay.** `watt-osc` analyzes exported waveforms and schedules; it never directly trips breakers, alters firmware, or replaces certified EMT/PSCAD interconnection studies.
-
-2. **Assumes periodic or representative windows for `stagger`.** Circular shifts approximate steady-state repeating training steps; verify transient startup ramps separately.
-
-3. **Indicative BESS CapEx only.** Hardware quotes vary widely by region, UL 9540A permitting, cooling, transformers, and interconnection switchgear.
-
-4. **Compliance disclaimer.** `nerc-report` is an engineering self-assessment aid, not legal certification or an official NERC/FERC filing.
-
-## P. Testing & Verification
-
-Run the complete test suite (FFT accuracy, aliasing trap, Dominion 14.75 Hz detection, zero-waste energy conservation proof, BESS sizing, NERC Level 3, SARIF 2.1.0 schema, MCP tool dispatch, and CLI end-to-end):
-
-```
-python3 -m unittest discover -s tests -v
-
-```
-
-Latest verified run: **11 tests passed in 0.101s** (`OK`, zero failures, zero external packages).
-
-## Q. Roadmap & License
-
-* **v1.1:** SLURM / Kubernetes CronJob YAML auto-patcher that injects computed `shift_s` offsets directly into gang-scheduled job manifests.
-
-* **v1.2:** Multi-bus / phase-angle sensitivity modeling for weak substations and behind-the-meter gas turbines.
-
-* **v1.3:** Direct COMTRADE / IEEE C37.118 synchrophasor CSV ingestion adapter.
-
-**License:** MIT — Copyright (c) 2026 **Rashid**.
 
 ---
 
-## R. v1.1.0 Deep-Dive: Head-to-Head Competitor Scorecard (12 Capabilities)
+## R. Sandboxed MCP Server for AI Agents
 
-This table compares **`watt-osc` v1.1.0** against every major commercial, hyperscaler, and open-source approach used in AI data centers today:
+Launch the stdio JSON-RPC 2.0 MCP server with strict filesystem sandboxing and JSONL audit logging:
 
-| Capability | **`watt-osc` v1.1.0** | Emerald AI (`Conductor`) | Oracle OCI AET | MSFT + NVIDIA GB200 | Kepler + DCGM | Commercial DCIM | ETAP / PSCAD |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Open-source / MIT, offline** | **Yes** | No (SaaS) | No (OCI) | No (silicon) | Yes | No | No |
-| **Zero external dependencies (stdlib)** | **Yes** | No | No | No | No (Go/K8s/eBPF) | No | No |
-| **Sub-second 0.1–20 Hz FFT + Welch PSD** | **Yes** | Partial / grid | No (timing loop) | Hardware only | No (1–15 s scrape) | No | Yes |
-| **Nyquist / aliasing detector (`WOSC-S01`)** | **Yes** | No | No | No | No | No | Manual |
-| **Spectral Entropy resonance classifier** | **Yes** | No | No | No | No | No | Manual |
-| **Zero-waste phase desync (`0.0%` MWh)** | **Yes** | No (curtailment) | No (dummy matmul) | No (floor clamp) | No | No | No |
-| **Weak-grid SCR & `dV/V %` sensitivity** | **Yes** | Macro | No | No | No | No | Yes |
-| **4-way mitigation CapEx / waste solver** | **Yes** | No | No | No | No | No | No |
-| **Minimum-steel residual BESS sizer** | **Yes** | Site dispatch | No | No | No | Static | Manual |
-| **Auto-emit SLURM / K8s / ENV patches** | **Yes** | API only | No | No | No | No | No |
-| **NERC Level 3 Alert readiness packet** | **Yes** | Utility reports | No | No | No | No | Manual |
-| **GitHub Action + SARIF 2.1.0 + MCP** | **Yes** | No | No | No | No | No | No |
+```bash
+python3 -m watt_osc mcp --allowed-root /path/to/telemetry --audit-log /path/to/mcp_audit.jsonl
+```
 
-### Why Each New `v1.1.0` Module Widens the Moat
+**Exposed Tools (9 Read-Only Advisory Tools):** `watt_osc_analyze`, `watt_osc_validate`, `watt_osc_stagger`, `watt_osc_bess_size`, `watt_osc_grid_impact`, `watt_osc_forecast`, `watt_osc_compare_mitigations`, `watt_osc_compliance`, and `watt_osc_simulate`.
 
-1. **Grid Stiffness & Spectral Coherence (`watt_osc/grid_physics.py`):**
-   - Computes **Short-Circuit Ratio** ($\text{SCR} = S_{\text{sc}} / P_{\text{peak}}$), **weak-grid voltage swing** ($\Delta V/V \approx 100 \times (\Delta P / \text{PF}) / S_{\text{sc}}$), **flicker severity proxy**, and **Total Harmonic Distortion of Load (`THDL %`)**.
-   - Computes **normalized Spectral Entropy** $H_s \in [0, 1]$ from Welch's PSD so SREs immediately tell dangerous **coherent sinusoidal resonance** ($H_s < 0.35$, e.g., 14.75 Hz Dominion-class modes) apart from benign broadband jitter ($H_s > 0.70$).
-2. **4-Way Mitigation Economics (`compare-mitigations`):**
-   Verified live output on `examples/synced_4job_cluster.json` (4 × 25 MW synchronized LLM pods, target `|dP/dt| = 5.0 MW/s`, electricity `$65/MWh`):
-   ```text
-   1. No Mitigation:             swing 42.994 MW | ramp 936.68 MW/s
-   2. Dummy-Kernel Padding:      +13.92% energy | $7,721,178/yr WASTED
-   3. Brute-Force BESS Only:     39.576 MW | CapEx $5,944,399
-   4. watt-osc Stagger + BESS:   0.0% waste | 11.4923 MW | CapEx $1,724,831
-   -> Savings: $4,219,568 BESS CapEx saved + $7,721,178/yr avoided energy waste
-   ```
-3. **Orchestration Manifest Patching (`watt_osc/scheduler_patch.py`):**
-   Converts computed phase shifts directly into **SLURM `sbatch`**, **Kubernetes `batch/v1` Job YAML**, or **shell `export` ENV** configs (`watt-osc emit-patch examples/synced_4job_cluster.json --format slurm|k8s|env`).
-4. **Expanded MCP Server (6 tools):**
-   Added `watt_osc_grid_impact` and `watt_osc_compare_mitigations` alongside `analyze`, `stagger`, `bess_size`, and `nerc_report`.
+---
+
+## S. Security Architecture & Safety Boundaries
+
+- **Read-Only Advisory Boundary:** Every MCP tool response embeds `_safety_boundary: {"direct_grid_control": false, "human_approval_required": true}`. `watt-osc` never actuates breakers, inverters, or live GPU power caps.
+- **Path-Traversal Sandbox:** `--allowed-root` resolves symlinks and rejects any path outside the authorized root with `PermissionError`.
+- **File Size Cap:** Enforces a 25 MB (`MAX_FILE_BYTES`) ingestion cap in MCP mode to mitigate denial-of-service.
+- **Injection-Safe Patch Emission:** `scheduler_patch.py` enforces strict `^[A-Za-z0-9_.-]{1,64}$` validation on `job_id` and `rack_group`, rejecting shell/YAML metacharacters (`;`, `$(...)`, backticks, newlines) with `ValueError`.
+- **Zero Third-Party Supply-Chain Attack Surface:** Zero external runtime packages.
+
+---
+
+## T. Verification, Testing & Quality Assurance
+
+Run the full 56-test verification suite offline:
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+| Test Module | Coverage Scope |
+| :--- | :--- |
+| `tests/test_watt_osc.py` | 15 v1.x backward-compatibility tests (FFT, time-domain, stagger, BESS, NERC, SARIF, MCP, GitHub LaTeX lint) |
+| `tests/test_math_physics.py` | Parseval AC RMS identity, machine-epsilon SciPy Welch PSD differential test, periodic Hann symmetry, exact energy conservation, BESS C-rate & start-sample invariance, $X/R$ voltage sag monotonicity, 3-phase honesty |
+| `tests/test_engines_v2.py` | STFT drift, Haar MRA, interharmonics, workload lag correlation & sync risk, SA/DE/CD/auto stagger + dependencies + hardware fallback, AR($p$)/Holt/Kalman/CUSUM forecasting, 10-yr BESS TCO & hybrid design, multi-standard compliance, campus digital twin |
+| `tests/test_ingestion_security.py` | NaN/Inf/negative/non-monotonic/gap validation, Prometheus/DCGM/COMTRADE adapters, shell/YAML injection rejection, MCP path-traversal blocking & safety boundary, deterministic fuzzing |
+| `tests/test_cli_integration.py` | End-to-end execution of all CLI subcommands, exit codes, and Marketplace `action.yml` `<125`-char constraint |
+
+---
+
+## U. Repository Layout & Documentation Index
+
+- `watt_osc/` — Production Python 3.10+ zero-dependency package (18 modules)
+- `tests/` — Modular unit, physics, differential, security, fuzzing, and CLI integration test suites (56 tests)
+- `benchmarks/run_benchmarks.py` & `BENCHMARKS/RESULTS.md` — Reproducible timing, memory, accuracy, and economics benchmarks
+- `AUDIT/` — Stage 0 forensic inventory, initial bug reproductions, technical debt, and architecture review
+- `RESEARCH/` — Stage 1 competitor dossiers, feature matrix, gap analysis, and verified source register
+- `MATH/` — Stage 3 mathematical derivations, physics verification, and numerical accuracy reports
+- `FINAL_AUDIT/` — Stage 9 complete file audit, test results, known limitations, competitive scorecard, and final engineering report
+
+---
+
+## V. Known Limitations & Honest Engineering Boundaries
+
+1. **Single-Point Active-Power Default:** Without 3-phase $V/I$ waveforms, `watt-osc` cannot perform EMT fault simulation, harmonic current compliance (IEEE 519), or protection relay coordination.
+2. **Pure-Python O(N log N) Throughput:** Because `watt-osc` deliberately uses zero native C extensions (`numpy`/`scipy`), processing 16,000 samples takes ~3.96 s (vs. milliseconds in C/NumPy). For multi-million-sample continuous streaming, downsample or window traces.
+3. **Linearized Voltage-Sag Approximation:** `grid_physics.py` uses a standard short-circuit linearized $\Delta V/V$ model, not full nonlinear AC Newton-Raphson power flow.
+4. **Periodic vs. Aperiodic Phase Stagger:** Exact zero-energy-overhead cancellation applies to periodic workloads; aperiodic single-shot events require non-periodic mode (`--non-periodic`) or hardware storage.
+5. **Linear AR($p$) Forecasting:** `ar_yule_walker` excels on stationary periodic oscillations (`RMSE = 0.0431 MW` on `dominion`) but cannot predict unannounced external grid faults or sudden operator-initiated job kills.
+
+---
+
+## W. Troubleshooting
+
+- **Low Sample Rate Warning (`WATT005`):** Your trace has $f_s < 40\text{ Hz}$ (Nyquist $< 20\text{ Hz}$). Sub-synchronous 10–20 Hz oscillations cannot be reliably observed; upgrade telemetry capture to DFR/PMU class ($\ge 50\text{ Hz}$).
+- **Strict Validation Error (`ValueError`):** Run `python3 -m watt_osc validate <trace> --format json` to inspect exact `nan_or_inf_count`, `negative_power_count`, or `non_monotonic_timestamps`.
+- **MCP `PermissionError`:** Ensure `trace_path` is inside the directory specified by `--allowed-root`.
+
+---
+
+## X. Roadmap
+
+- Optional streaming ring-buffer adapter for continuous IEEE C37.118 synchrophasor feeds.
+- Export bridge to OpenDSS / pandapower load-shape profiles for combined IT-scheduler + AC power-flow co-simulation.
+- Native PyTorch / NCCL telemetry hook examples for automated collective-to-power lag profiling.
+
+---
+
+## Y. Contributing & Governance
+
+Contributions, reproducible physics bug reports, and sanitized real-world DFR/PMU benchmark traces are welcome via pull requests. All PRs must maintain:
+1. Zero external runtime dependencies in `watt_osc/`.
+2. 100% passing `python3 -m unittest discover -s tests -v`.
+3. GitHub-safe MathJax in documentation (use `\text{...}` rather than disallowed MathJax macro extensions).
+
+---
+
+## Z. License & Authorship
+
+- **License:** [MIT License](LICENSE)
+- **Author:** **Rashid** (`@metopq`)
+- **Repository:** [https://github.com/metopq/watt-osc](https://github.com/metopq/watt-osc)
