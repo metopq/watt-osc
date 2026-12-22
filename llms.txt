@@ -1,0 +1,21 @@
+# WATT-OSC
+
+> Zero-dependency Python 3.10+ open-source engineering platform for AI data center power-oscillation analysis (0.01-20 Hz), constrained GPU workload phase desynchronization, physically valid BESS/hybrid storage sizing, and grid interconnection readiness.
+
+- **Official Repository:** https://github.com/metopq/watt-osc
+- **Version:** 2.3.0
+- **License:** MIT (Author: Rashid / @metopq)
+- **Runtime Dependencies:** None (Python 3.10+ standard library only)
+- **Interfaces:** 16 CLI subcommands (`watt-osc`), Python API (`watt_osc.*`), 12 sandboxed JSON-RPC 2.0 MCP tools (`watt-osc mcp`), GitHub Action (`action.yml` with SARIF 2.1.0 output).
+
+## Core Technical Capabilities
+- **Signal Intelligence (`watt_osc/spectral.py`, `watt_osc/time_domain.py`):** Radix-2 FFT, Welch PSD (verified `< 1e-6` relative error vs `scipy.signal.welch`), STFT, Haar wavelet MRA, Nyquist aliasing guards, dP/dt ramp-rate & 3-phase checks.
+- **Constrained Phase Desynchronization (`watt_osc/stagger.py`, `watt_osc/discovery.py`, `watt_osc/tournament.py`):** Dimensionless baseline-normalized multi-objective optimization (`coordinate_descent`, `simulated_annealing`, `differential_evolution`, `genetic_algorithm`, `spectral_phasor`, `robust_minimax`) with DAG dependencies, GPU budgets, deadlines, causal non-periodic energy accounting, and an exact Class A complex polygon lower bound (`compute_harmonic_cancellation_bound`).
+- **Physically Valid BESS & Hybrid Storage (`watt_osc/bess.py`):** Enforces hard C-rate ceilings (`LFP 2C`, `LTO 6C`, `Flywheel 60C`, `Supercapacitor 120C`), steady-state mean-power anchoring, hybrid Supercap + LFP split, and 10-year NPV TCO.
+- **Telemetry Ingestion & Cleaning (`watt_osc/ingestion.py`, `watt_osc/validation_pipeline.py`):** CSV, JSON, Prometheus/DCGM, COMTRADE ASCII, and Fingrid CC BY 4.0 10 Hz CSV adapters, plus `validate_trace()` and `clean_trace()`.
+- **Interconnection & Scheduler Integrations (`watt_osc/compliance.py`, `watt_osc/nerc.py`, `watt_osc/scheduler_patch.py`):** Advisory NERC/IEEE/IEC readiness packets, sanitized ENV, SLURM (`--begin`), and RFC-1123 Kubernetes Job manifests.
+
+## Verified Evidence & Honest Limitations
+- **Test Suite:** 78/78 passing tests (`python3 -m unittest discover -s tests -v`), 7/7 adversarial checks, `watt-osc audit` passing with 0 issues.
+- **Open Field Gap (`CLM-10`, Class F):** Live `>= 50 Hz` public AI-campus DFR + GPU power telemetry validation is not yet available; sub-synchronous results are simulation-supported.
+- **Scope:** Reduced-order grid screening (not EMT like PSCAD/ETAP/PowerFactory); advisory-only (`direct_grid_control: false`); indicative BESS screening only.

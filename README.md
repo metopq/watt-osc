@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/watt-osc-social-preview.png" alt="WATT-OSC — AI Data Center Power Intelligence and Grid Stability Platform" width="100%">
+</p>
+
 # WATT-OSC — AI Data Center Power Intelligence & Grid Stability Platform
 
 [![CI](https://github.com/metopq/watt-osc/actions/workflows/ci.yml/badge.svg)](https://github.com/metopq/watt-osc/actions/workflows/ci.yml)
@@ -15,6 +19,19 @@
 **WATT-OSC** is an open-source, zero-dependency, offline-verifiable Python engineering platform for auditing, modeling, and mitigating sub-second to multi-minute power oscillations (`0.01–20 Hz`) in AI data centers. It combines high-resolution spectral signal intelligence, reduced-order grid-impact screening, constrained multi-job **workload phase desynchronization**, physically constrained single- and hybrid-chemistry BESS sizing, multi-standard interconnection readiness packets, and a sandboxed Model Context Protocol (MCP) server for AI-assisted workflows.
 
 Every mathematical claim in this repository is tracked in `RESEARCH/CLAIM_VERIFICATION_DB.json` and continuously verified by `python3 -m watt_osc audit` (currently **2 Class A Mathematically Proven**, **4 Class B Numerically Verified**, **4 Class D Simulation-Supported**, **0 Class C Live-Hardware Claimed**, and **1 Class F Open Field-Validation Gap**).
+
+### 30-Second Quick Start
+
+```bash
+git clone https://github.com/metopq/watt-osc.git && cd watt-osc
+python3 -m watt_osc sync-risk examples/synced_4job_cluster.json
+python3 -m watt_osc stagger examples/synced_4job_cluster.json --method auto
+python3 -m watt_osc audit
+```
+
+![WATT-OSC Simulated 4-Job Cluster Before vs After Phase Desynchronization](assets/watt-osc-demo-waveform.png)
+
+*Simulated demonstration (`examples/synced_4job_cluster.json`): time-domain AC RMS reduction and FFT harmonic suppression computed directly by `watt_osc`.*
 
 ---
 
@@ -317,3 +334,5 @@ PYTHONPATH=. python3 BENCHMARKS/run_benchmarks.py
 ## Z. License
 
 Released under the [MIT License](LICENSE). Copyright (c) 2026 Rashid (`@metopq`).
+
+- **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) | **Security:** [SECURITY.md](SECURITY.md) | **Citation:** [CITATION.cff](CITATION.cff) | **AI Index:** [llms.txt](llms.txt) | **Demo Walkthrough:** [LAUNCH/DEMO_WALKTHROUGH.md](LAUNCH/DEMO_WALKTHROUGH.md)
