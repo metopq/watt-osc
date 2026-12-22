@@ -24,6 +24,7 @@ from .spectral import analyze_spectral
 from .scientific_audit import run_scientific_audit
 from .stagger import optimize_phase_stagger
 from .tournament import run_algorithm_tournament
+from .workload import analyze_jobs_synchronization
 from .time_domain import analyze_time_domain
 
 
@@ -134,7 +135,8 @@ def _cmd_stagger(args: argparse.Namespace) -> int:
     )
     if not args.include_waveforms:
         result.pop("baseline_waveform_mw", None)
-        result.pop("optimized_waveform_mw", None)
+        if not args.output:
+            result.pop("optimized_waveform_mw", None)
 
     if args.format == "json":
         rendered = json.dumps(result, indent=2)
@@ -350,6 +352,24 @@ def _cmd_tournament(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_sync_risk(args: argparse.Namespace) -> int:
+    jobs, sr = load_jobs(args.jobs_json)
+    res = analyze_jobs_synchronization(jobs, sr)
+    text = json.dumps(res, indent=2) if args.format == "json" else (
+        f"watt-osc Workload Synchronization Risk\n"
+        f"  Jobs analyzed:         {res['job_count']}\n"
+        f"  Mean pairwise Pearson: {res['mean_pairwise_correlation']}\n"
+        f"  Max pairwise Pearson:  {res['max_pairwise_correlation']}\n"
+        f"  Synchronized pairs:    {len(res['synchronized_pairs'])}\n"
+        f"  Risk level:            {res['risk_level']}"
+    )
+    if args.output:
+        Path(args.output).write_text(text + "\n", encoding="utf-8")
+    else:
+        print(text)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="watt-osc",
@@ -472,6 +492,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_trn.add_argument("--format", choices=("text", "json"), default="text")
     p_trn.add_argument("--output")
     p_trn.set_defaults(func=_cmd_tournament)
+
+    p_sync = sub.add_parser("sync-risk", help="Detect pairwise multi-job power synchronization risk.")
+    p_sync.add_argument("jobs_json", help="Path to multi-job cluster JSON.")
+    p_sync.add_argument("--format", choices=("text", "json"), default="text")
+    p_sync.add_argument("--output")
+    p_sync.set_defaults(func=_cmd_sync_risk)
 
     p_mcp = sub.add_parser("mcp", help="Run sandboxed JSON-RPC 2.0 MCP server over stdio.")
     p_mcp.add_argument("--allowed-root", help="Root directory sandbox for file reads (default: CWD).")

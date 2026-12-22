@@ -109,7 +109,7 @@ class TestIngestionAndSecurity(unittest.TestCase):
                 emit_scheduler_patch(malicious, fmt=fmt)
 
     def test_mcp_server_sandbox_blocks_path_traversal_and_enforces_safety(self) -> None:
-        self.assertEqual(len(TOOLS), 11)
+        self.assertEqual(len(TOOLS), 12)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             with self.assertRaises(PermissionError):

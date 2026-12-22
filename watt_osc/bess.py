@@ -147,7 +147,9 @@ def _evaluate_technology(
     replacements = int(math.floor((horizon_years - 1e-6) / effective_life_yr)) if rated_mw > 0 else 0
 
     # NPV of OpEx + RTE energy loss + mid-life replacements
-    annuity = (1.0 - (1.0 + discount_rate) ** (-horizon_years)) / discount_rate
+    if discount_rate < 0.0:
+        raise ValueError(f"discount_rate must be >= 0, got {discount_rate}")
+    annuity = horizon_years if discount_rate == 0.0 else (1.0 - (1.0 + discount_rate) ** (-horizon_years)) / discount_rate
     annual_opex = capex * float(spec["opex_pct_capex_yr"])
     annual_loss_usd = annual_throughput_mwh * (1.0 - rte) * 0.5 * electricity_usd_per_mwh
     repl_npv = 0.0
@@ -210,6 +212,11 @@ def size_bess(
         raise ValueError("Non-finite (NaN/Inf) values detected in trace for BESS sizing.")
     if len(p) < 2:
         raise ValueError("Need at least 2 samples to size BESS.")
+    for i in range(1, len(t)):
+        if t[i] < t[i - 1]:
+            raise ValueError(f"Non-monotonic timestamps at index {i}: {t[i]} < {t[i - 1]}")
+    if t[-1] <= t[0]:
+        raise ValueError(f"Trace duration must be positive (t[-1] > t[0]), got {t[-1] - t[0]}")
 
     res = _rate_limited_residual(t, p, target_ramp_mw_per_s)
 
@@ -290,5 +297,12 @@ def size_bess(
             "combined_lifecycle_tco_10yr_usd": round(hybrid_tco, 0),
         },
         "overrides_applied": lfp_overrides,
+        "assumptions": {
+            "ambient_temp_c": 25.0,
+            "thermal_derating_applied": False,
+            "discount_rate": 0.08,
+            "horizon_years": 10.0,
+            "design_status": "indicative_screening_only",
+        },
         "sensitivity": sensitivity,
     }

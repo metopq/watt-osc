@@ -27,6 +27,7 @@ from .nerc import build_nerc_report
 from .spectral import analyze_spectral
 from .stagger import optimize_phase_stagger
 from .tournament import run_algorithm_tournament
+from .workload import analyze_jobs_synchronization
 from .time_domain import analyze_time_domain
 
 
@@ -167,6 +168,17 @@ TOOLS: List[Dict[str, object]] = [
             "required": ["jobs_path"],
         },
     },
+    {
+        "name": "watt_osc_sync_risk",
+        "description": "Compute pairwise multi-job power synchronization correlation and risk level.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "jobs_path": {"type": "string", "description": "Path to multi-job JSON inside allowed root."},
+            },
+            "required": ["jobs_path"],
+        },
+    },
 ]
 
 
@@ -274,6 +286,10 @@ def _handle_tool_call(
         fp = _resolve_safe_path(str(args["jobs_path"]), allowed_root)
         jobs, sr = load_jobs(fp)
         out = run_algorithm_tournament(jobs, sr)
+    elif name == "watt_osc_sync_risk":
+        fp = _resolve_safe_path(str(args["jobs_path"]), allowed_root)
+        jobs, sr = load_jobs(fp)
+        out = analyze_jobs_synchronization(jobs, sr)
     else:
         raise ValueError(f"Unknown MCP tool: {name}")
 

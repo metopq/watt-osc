@@ -18,7 +18,7 @@ import csv
 import json
 import math
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Tuple, Tuple
 
 from .models import TraceData
 
@@ -172,3 +172,54 @@ def load_dcgm_csv(path: str | Path) -> TraceData:
     dts = [ts[i] - ts[i - 1] for i in range(1, len(ts)) if ts[i] > ts[i - 1]]
     fs = 1.0 / sorted(dts)[len(dts) // 2] if dts else 1.0
     return TraceData(ts, pw, f"dcgm:{path}", fs, {"adapter": "dcgm"})
+
+
+def clean_trace(trace: TraceData) -> Tuple[TraceData, Dict[str, object]]:
+    """Clean telemetry by dropping non-finite values, sorting timestamps, and merging duplicates."""
+    pairs = [
+        (float(t), float(p))
+        for t, p in zip(trace.timestamps_s, trace.power_mw)
+        if math.isfinite(t) and math.isfinite(p)
+    ]
+    dropped_non_finite = len(trace.timestamps_s) - len(pairs)
+    if len(pairs) < 2:
+        raise ValueError("Cannot clean trace: fewer than 2 finite samples remain.")
+    pairs.sort(key=lambda x: x[0])
+
+    merged_t: List[float] = []
+    merged_p: List[float] = []
+    dup_count = 0
+    i = 0
+    while i < len(pairs):
+        t_cur = pairs[i][0]
+        vals = [pairs[i][1]]
+        j = i + 1
+        while j < len(pairs) and abs(pairs[j][0] - t_cur) <= 1e-12:
+            vals.append(pairs[j][1])
+            dup_count += 1
+            j += 1
+        merged_t.append(t_cur)
+        merged_p.append(sum(vals) / len(vals))
+        i = j
+
+    dts = [merged_t[k] - merged_t[k - 1] for k in range(1, len(merged_t)) if merged_t[k] > merged_t[k - 1]]
+    if not dts:
+        raise ValueError("Cannot clean trace: all remaining timestamps are identical.")
+    dts_sorted = sorted(dts)
+    med_dt = dts_sorted[len(dts_sorted) // 2]
+    sr = 1.0 / med_dt if med_dt > 0 else trace.sample_rate_hz
+    cleaned = TraceData(
+        timestamps_s=merged_t,
+        power_mw=merged_p,
+        source=f"{trace.source}:cleaned",
+        sample_rate_hz=sr,
+        metadata=dict(trace.metadata),
+    )
+    summary = {
+        "original_samples": len(trace.timestamps_s),
+        "cleaned_samples": len(merged_t),
+        "dropped_non_finite": dropped_non_finite,
+        "merged_duplicates": dup_count,
+        "recomputed_sample_rate_hz": round(sr, 4),
+    }
+    return cleaned, summary

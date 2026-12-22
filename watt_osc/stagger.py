@@ -105,8 +105,9 @@ def _objective(
     peak_cap_mw: Optional[float] = None,
     sample_rate_hz: float = 1.0,
     target_band_hz: Optional[Tuple[float, float]] = None,
+    norm_scales: Optional[Tuple[float, float, float]] = None,
 ) -> Tuple[float, float, float]:
-    """Multi-objective penalty: AC RMS + dynamic range + ramp rate + disruption + peak cap + optional band penalty."""
+    """Dimensionless, scale-invariant multi-objective penalty (no mixed MW + MW/s + s addition)."""
     n = len(signal)
     mean = sum(signal) / n
     var = sum((x - mean) ** 2 for x in signal) / n
@@ -120,16 +121,27 @@ def _objective(
             if r > max_ramp:
                 max_ramp = r
 
-    disruption = sum(abs(s) * dt * max(1, j.priority) for s, j in zip(shifts, jobs)) / max(1, len(jobs))
+    s_rms, s_rng, s_ramp = norm_scales if norm_scales is not None else (max(1e-9, rms_ac), max(1e-9, rng), max(1e-9, max_ramp))
+    n_rms = rms_ac / max(1e-9, s_rms)
+    n_rng = rng / max(1e-9, s_rng)
+    n_ramp = max_ramp / max(1e-9, s_ramp)
+
+    n_disruption = (
+        sum(
+            (abs(s) * dt / max(dt, j.max_shift_s)) * max(1, j.priority)
+            for s, j in zip(shifts, jobs)
+        )
+        / max(1, len(jobs))
+    )
     cap_penalty = 0.0
     if peak_cap_mw is not None and peak > peak_cap_mw:
-        cap_penalty = 25.0 * (peak - peak_cap_mw)
+        cap_penalty = 25.0 * (peak - peak_cap_mw) / max(1e-9, peak_cap_mw)
 
     band_penalty = 0.0
     if target_band_hz is not None and sample_rate_hz > 0:
-        band_penalty = 2.0 * _band_peak_amplitude(signal, sample_rate_hz, target_band_hz)
+        band_penalty = 2.0 * _band_peak_amplitude(signal, sample_rate_hz, target_band_hz) / max(1e-9, s_rms)
 
-    score = rms_ac + 0.35 * rng + 0.05 * max_ramp + 0.02 * disruption + cap_penalty + band_penalty
+    score = 1.0 * n_rms + 0.35 * n_rng + 0.15 * n_ramp + 0.02 * n_disruption + cap_penalty + band_penalty
     return score, rms_ac, max_ramp
 
 
@@ -144,10 +156,11 @@ def _coordinate_descent(
     gpu_budget: Optional[int],
     sample_rate_hz: float,
     target_band_hz: Optional[Tuple[float, float]],
+    norm_scales: Optional[Tuple[float, float, float]] = None,
 ) -> Tuple[List[int], float]:
     shifts = [0] * len(jobs)
     best_score, _, _ = _objective(
-        _sum_shifted(jobs, shifts, periodic), dt, shifts, jobs, peak_cap_mw, sample_rate_hz, target_band_hz
+        _sum_shifted(jobs, shifts, periodic), dt, shifts, jobs, peak_cap_mw, sample_rate_hz, target_band_hz, norm_scales
     )
 
     for _ in range(3):
@@ -166,7 +179,7 @@ def _coordinate_descent(
                 if not _constraints_ok(jobs, trial, dependencies, dt, periodic, gpu_budget):
                     continue
                 sc, _, _ = _objective(
-                    _sum_shifted(jobs, trial, periodic), dt, trial, jobs, peak_cap_mw, sample_rate_hz, target_band_hz
+                    _sum_shifted(jobs, trial, periodic), dt, trial, jobs, peak_cap_mw, sample_rate_hz, target_band_hz, norm_scales
                 )
                 if sc < local_score - 1e-9:
                     local_score = sc
@@ -189,13 +202,14 @@ def _simulated_annealing(
     gpu_budget: Optional[int],
     sample_rate_hz: float,
     target_band_hz: Optional[Tuple[float, float]],
+    norm_scales: Optional[Tuple[float, float, float]] = None,
     iterations: int = 240,
     seed: int = 42,
 ) -> Tuple[List[int], float]:
     rng = random.Random(seed)
     curr = [0] * len(jobs)
     curr_score, _, _ = _objective(
-        _sum_shifted(jobs, curr, periodic), dt, curr, jobs, peak_cap_mw, sample_rate_hz, target_band_hz
+        _sum_shifted(jobs, curr, periodic), dt, curr, jobs, peak_cap_mw, sample_rate_hz, target_band_hz, norm_scales
     )
     best = list(curr)
     best_score = curr_score
@@ -213,7 +227,7 @@ def _simulated_annealing(
         if not _constraints_ok(jobs, cand, dependencies, dt, periodic, gpu_budget):
             continue
         sc, _, _ = _objective(
-            _sum_shifted(jobs, cand, periodic), dt, cand, jobs, peak_cap_mw, sample_rate_hz, target_band_hz
+            _sum_shifted(jobs, cand, periodic), dt, cand, jobs, peak_cap_mw, sample_rate_hz, target_band_hz, norm_scales
         )
         delta = sc - curr_score
         if delta < 0 or rng.random() < math.exp(-delta / max(1e-9, temp)):
@@ -235,6 +249,7 @@ def _differential_evolution(
     gpu_budget: Optional[int],
     sample_rate_hz: float,
     target_band_hz: Optional[Tuple[float, float]],
+    norm_scales: Optional[Tuple[float, float, float]] = None,
     pop_size: int = 16,
     generations: int = 25,
     seed: int = 42,
@@ -244,7 +259,7 @@ def _differential_evolution(
     if m <= 1:
         s0 = [0] * m
         sc0, _, _ = _objective(
-            _sum_shifted(jobs, s0, periodic), dt, s0, jobs, peak_cap_mw, sample_rate_hz, target_band_hz
+            _sum_shifted(jobs, s0, periodic), dt, s0, jobs, peak_cap_mw, sample_rate_hz, target_band_hz, norm_scales
         )
         return s0, sc0
 
@@ -257,7 +272,7 @@ def _differential_evolution(
             pop.append([0] * m)
 
     scores = [
-        _objective(_sum_shifted(jobs, ind, periodic), dt, ind, jobs, peak_cap_mw, sample_rate_hz, target_band_hz)[0]
+        _objective(_sum_shifted(jobs, ind, periodic), dt, ind, jobs, peak_cap_mw, sample_rate_hz, target_band_hz, norm_scales)[0]
         for ind in pop
     ]
     f_mut = 0.7
@@ -276,7 +291,7 @@ def _differential_evolution(
             if not _constraints_ok(jobs, trial, dependencies, dt, periodic, gpu_budget):
                 continue
             sc = _objective(
-                _sum_shifted(jobs, trial, periodic), dt, trial, jobs, peak_cap_mw, sample_rate_hz, target_band_hz
+                _sum_shifted(jobs, trial, periodic), dt, trial, jobs, peak_cap_mw, sample_rate_hz, target_band_hz, norm_scales
             )[0]
             if sc < scores[i]:
                 pop[i] = trial
@@ -362,10 +377,14 @@ def optimize_phase_stagger(
         max_shifts.append(ms)
 
     baseline_wave = _sum_shifted(jobs, [0] * len(jobs), periodic=periodic)
-    base_score, base_rms, base_ramp = _objective(
-        baseline_wave, dt, [0] * len(jobs), jobs, peak_cap_mw, sample_rate_hz, target_band_hz
-    )
     base_range = max(baseline_wave) - min(baseline_wave)
+    _, base_rms, base_ramp = _objective(
+        baseline_wave, dt, [0] * len(jobs), jobs, peak_cap_mw, sample_rate_hz, target_band_hz, None
+    )
+    norm_scales = (max(1e-9, base_rms), max(1e-9, base_range), max(1e-9, base_ramp))
+    base_score, _, _ = _objective(
+        baseline_wave, dt, [0] * len(jobs), jobs, peak_cap_mw, sample_rate_hz, target_band_hz, norm_scales
+    )
     base_peak = max(baseline_wave)
     base_mean = sum(baseline_wave) / n
 
@@ -380,35 +399,35 @@ def optimize_phase_stagger(
         best_shifts = [int(x) for x in [s["shift_samples"] for s in sp["schedule"]]]
         if not _constraints_ok(jobs, best_shifts, dependencies, dt, periodic, gpu_budget):
             best_shifts, _ = _coordinate_descent(
-                jobs, max_shifts, dt, search_steps, periodic, dependencies, peak_cap_mw, gpu_budget, sample_rate_hz, target_band_hz
+                jobs, max_shifts, dt, search_steps, periodic, dependencies, peak_cap_mw, gpu_budget, sample_rate_hz, target_band_hz, norm_scales
             )
             selected_algo = "coordinate_descent_fallback"
         else:
             selected_algo = "spectral_phasor"
     elif chosen_method == "coordinate_descent":
         best_shifts, _ = _coordinate_descent(
-            jobs, max_shifts, dt, search_steps, periodic, dependencies, peak_cap_mw, gpu_budget, sample_rate_hz, target_band_hz
+            jobs, max_shifts, dt, search_steps, periodic, dependencies, peak_cap_mw, gpu_budget, sample_rate_hz, target_band_hz, norm_scales
         )
         selected_algo = "coordinate_descent"
     elif chosen_method == "simulated_annealing":
         best_shifts, _ = _simulated_annealing(
-            jobs, max_shifts, dt, periodic, dependencies, peak_cap_mw, gpu_budget, sample_rate_hz, target_band_hz
+            jobs, max_shifts, dt, periodic, dependencies, peak_cap_mw, gpu_budget, sample_rate_hz, target_band_hz, norm_scales
         )
         selected_algo = "simulated_annealing"
     elif chosen_method == "differential_evolution":
         best_shifts, _ = _differential_evolution(
-            jobs, max_shifts, dt, periodic, dependencies, peak_cap_mw, gpu_budget, sample_rate_hz, target_band_hz
+            jobs, max_shifts, dt, periodic, dependencies, peak_cap_mw, gpu_budget, sample_rate_hz, target_band_hz, norm_scales
         )
         selected_algo = "differential_evolution"
     elif chosen_method == "auto":
         cd_s, cd_sc = _coordinate_descent(
-            jobs, max_shifts, dt, search_steps, periodic, dependencies, peak_cap_mw, gpu_budget, sample_rate_hz, target_band_hz
+            jobs, max_shifts, dt, search_steps, periodic, dependencies, peak_cap_mw, gpu_budget, sample_rate_hz, target_band_hz, norm_scales
         )
         sa_s, sa_sc = _simulated_annealing(
-            jobs, max_shifts, dt, periodic, dependencies, peak_cap_mw, gpu_budget, sample_rate_hz, target_band_hz
+            jobs, max_shifts, dt, periodic, dependencies, peak_cap_mw, gpu_budget, sample_rate_hz, target_band_hz, norm_scales
         )
         de_s, de_sc = _differential_evolution(
-            jobs, max_shifts, dt, periodic, dependencies, peak_cap_mw, gpu_budget, sample_rate_hz, target_band_hz
+            jobs, max_shifts, dt, periodic, dependencies, peak_cap_mw, gpu_budget, sample_rate_hz, target_band_hz, norm_scales
         )
         candidates = [
             ("coordinate_descent", cd_s, cd_sc),
@@ -423,7 +442,7 @@ def optimize_phase_stagger(
 
     opt_wave = _sum_shifted(jobs, best_shifts, periodic=periodic)
     _, opt_rms, opt_ramp = _objective(
-        opt_wave, dt, best_shifts, jobs, peak_cap_mw, sample_rate_hz, target_band_hz
+        opt_wave, dt, best_shifts, jobs, peak_cap_mw, sample_rate_hz, target_band_hz, norm_scales
     )
     opt_range = max(opt_wave) - min(opt_wave)
     opt_peak = max(opt_wave)

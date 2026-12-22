@@ -123,3 +123,40 @@ def estimate_cluster_synchronization_risk(
         "synchronization_risk_level": risk_level,
         "fleet_breakdown": breakdown,
     }
+
+
+def analyze_jobs_synchronization(jobs: List[object], sample_rate_hz: float) -> Dict[str, object]:
+    """Compute pairwise Pearson correlation across multi-job power waveforms to detect synchronization risk."""
+    m = len(jobs)
+    if m < 2:
+        return {
+            "job_count": m,
+            "sample_rate_hz": round(sample_rate_hz, 4),
+            "mean_pairwise_correlation": 0.0,
+            "max_pairwise_correlation": 0.0,
+            "synchronized_pairs": [],
+            "risk_level": "low",
+        }
+    corrs: List[float] = []
+    synced_pairs: List[Dict[str, object]] = []
+    for i in range(m):
+        for j in range(i + 1, m):
+            r = _pearson(jobs[i].power_mw, jobs[j].power_mw)
+            corrs.append(r)
+            if r >= 0.7:
+                synced_pairs.append({
+                    "job_a": jobs[i].job_id,
+                    "job_b": jobs[j].job_id,
+                    "pearson_r": round(r, 4),
+                })
+    mean_r = sum(corrs) / len(corrs)
+    max_r = max(corrs)
+    risk = "critical" if mean_r >= 0.85 else ("high" if mean_r >= 0.65 else ("moderate" if mean_r >= 0.35 else "low"))
+    return {
+        "job_count": m,
+        "sample_rate_hz": round(sample_rate_hz, 4),
+        "mean_pairwise_correlation": round(mean_r, 4),
+        "max_pairwise_correlation": round(max_r, 4),
+        "synchronized_pairs": synced_pairs,
+        "risk_level": risk,
+    }

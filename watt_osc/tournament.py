@@ -14,12 +14,14 @@ from .models import JobWaveform
 from .stagger import optimize_phase_stagger
 
 
-def _composite_objective(m: Dict[str, float]) -> float:
+def _composite_objective(m: Dict[str, float], ref: Optional[Dict[str, float]] = None) -> float:
+    """Dimensionless baseline-normalized composite objective (no mixed MW + MW/s addition)."""
+    r = ref if ref is not None else m
     return (
-        m["ac_rms_mw"]
-        + 0.35 * m["dynamic_range_mw"]
-        + 0.05 * m["max_ramp_mw_per_s"]
-        + 0.25 * m["peak_harmonic_mw"]
+        m["ac_rms_mw"] / max(1e-9, r["ac_rms_mw"])
+        + 0.35 * (m["dynamic_range_mw"] / max(1e-9, r["dynamic_range_mw"]))
+        + 0.15 * (m["max_ramp_mw_per_s"] / max(1e-9, r["max_ramp_mw_per_s"]))
+        + 0.25 * (m["peak_harmonic_mw"] / max(1e-9, r["peak_harmonic_mw"]))
     )
 
 
@@ -54,8 +56,9 @@ def optimize_genetic_algorithm(
             return 1e18
         m = _eval_waveform(_apply_shifts(jobs, cand, periodic=True), sample_rate_hz)
         pen = 1000.0 * max(0.0, m["peak_mw"] - peak_cap_mw) if peak_cap_mw is not None else 0.0
-        return _composite_objective(m) + pen
+        return _composite_objective(m, _base_m) + pen
 
+    _base_m = _eval_waveform(_apply_shifts(jobs, [0] * len(jobs), periodic=True), sample_rate_hz)
     pop = [[0] * len(jobs)] + [_random_feasible() for _ in range(pop_size - 1)]
     scores = [_score(ind) for ind in pop]
 
@@ -150,6 +153,7 @@ def run_algorithm_tournament(
     seeds: Sequence[int] = (0, 1, 2),
 ) -> Dict[str, object]:
     """Run all 6 independent algorithms under identical constraints and select best VALID winner."""
+    baseline_ref = _eval_waveform(_apply_shifts(jobs, [0] * len(jobs), periodic=True), sample_rate_hz)
     _validate_acyclic_dependencies(dependencies)
 
     runners = [
@@ -181,7 +185,7 @@ def run_algorithm_tournament(
             viols = _audit_constraints(jobs, res, sample_rate_hz, dependencies=dependencies, peak_cap_mw=peak_cap_mw)
             all_violations.extend(viols)
             b, o = res["baseline"], res["optimized"]
-            objs.append(_composite_objective(o))
+            objs.append(_composite_objective(o, baseline_ref))
             times_ms.append(dt_ms)
             peak_kb_list.append(peak_bytes / 1024.0)
             ac_reds.append((b["ac_rms_mw"] - o["ac_rms_mw"]) / max(b["ac_rms_mw"], 1e-9) * 100.0)

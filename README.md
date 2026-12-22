@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
 
-**Version:** `2.3.0` | **Runtime Dependencies:** Zero (Python 3.10+ stdlib only) | **Verified Tests:** `73/73` passing | **CLI Commands:** `15` | **MCP Tools:** `11` | **Author:** Rashid (`@metopq`)
+**Version:** `2.3.0` | **Runtime Dependencies:** Zero (Python 3.10+ stdlib only) | **Verified Tests:** `78/78` passing | **CLI Commands:** `16` | **MCP Tools:** `12` | **Author:** Rashid (`@metopq`)
 
 ---
 
@@ -182,7 +182,7 @@ $$E_{\text{nameplate}} = \max\!\left(\frac{E_{\text{usable}}}{\text{DoD}},\; \fr
 ## P. MCP and AI Automation
 
 - **Module:** `watt_osc/mcp_server.py`
-- **Capabilities:** Sandboxed JSON-RPC 2.0 server over stdio exposing **11 tools**: `watt_osc_analyze`, `watt_osc_validate_trace`, `watt_osc_stagger`, `watt_osc_bess_size`, `watt_osc_grid_impact`, `watt_osc_forecast`, `watt_osc_compare_mitigations`, `watt_osc_compliance_report`, `watt_osc_nerc_report`, `watt_osc_scientific_audit`, and `watt_osc_algorithm_tournament`. Every response carries `_safety_boundary: {"direct_grid_control": false, "human_approval_required": true, "advisory_only": true}`.
+- **Capabilities:** Sandboxed JSON-RPC 2.0 server over stdio exposing **12 tools**: `watt_osc_analyze`, `watt_osc_validate_trace`, `watt_osc_stagger`, `watt_osc_bess_size`, `watt_osc_grid_impact`, `watt_osc_forecast`, `watt_osc_compare_mitigations`, `watt_osc_compliance_report`, `watt_osc_nerc_report`, `watt_osc_scientific_audit`, `watt_osc_algorithm_tournament`, and `watt_osc_sync_risk`. Every response carries `_safety_boundary: {"direct_grid_control": false, "human_approval_required": true, "advisory_only": true}`.
 
 ---
 
@@ -223,12 +223,13 @@ python3 -m watt_osc --help
 | `watt-osc grid-impact <trace>` | SCR, X/R-aware $\Delta V/V\%$, THDL%, spectral entropy |
 | `watt-osc forecast <trace>` | AR(p)/Holt/Kalman held-out forecast + CUSUM change points |
 | `watt-osc compare-mitigations <jobs.json>` | Compare Baseline vs Floor Clamping vs BESS vs WATT-OSC |
-| `watt-osc emit-patch <stagger.json>` | Emit sanitized `env`, `slurm` (`--begin`), or RFC-1123 `k8s` manifests |
+| `watt-osc emit-patch <jobs.json>` | Emit sanitized `env`, `slurm` (`--begin`), or RFC-1123 `k8s` manifests |
 | `watt-osc simulate` | Generate synthetic waveform CSV (`dominion`, `checkpoint`, `healthy`) |
 | `watt-osc twin` | Multi-campus substation digital twin CSV export |
 | `watt-osc compliance <trace>` | Multi-standard NERC/IEEE/IEC readiness packet |
 | `watt-osc nerc-report <trace>` | NERC Level 3 Alert readiness scorecard |
 | `watt-osc audit` | Run executable claim DB, MathJax lint, and 7-vector adversarial audit |
+| `watt-osc sync-risk <jobs.json>` | Detect pairwise multi-job power synchronization correlation & risk |
 | `watt-osc tournament <jobs.json>` | Run constraint-gated 6-algorithm phase-optimization tournament |
 | `watt-osc mcp` | Launch sandboxed 11-tool JSON-RPC 2.0 MCP server over stdio |
 
@@ -257,7 +258,7 @@ print(bound["irreducible_ac_rms_lower_bound_mw"], result["reduction_pct"]["ac_rm
 
 ## U. GitHub Actions
 
-Add `watt-osc` directly to CI workflows (`.github/workflows/ci.yml` runs all 73 tests, CLI smoke tests, `BENCHMARKS/run_benchmarks.py`, and `watt-osc audit` on Python 3.10, 3.11, and 3.12):
+Add `watt-osc` directly to CI workflows (`.github/workflows/ci.yml` runs all 78 tests, CLI smoke tests, `BENCHMARKS/run_benchmarks.py`, and `watt-osc audit` on Python 3.10, 3.11, and 3.12):
 
 ```yaml
 - uses: metopq/watt-osc@v2.3.0
@@ -287,7 +288,7 @@ Reproduce all benchmarks offline via `PYTHONPATH=. python3 BENCHMARKS/run_benchm
 
 ## W. Testing
 
-Run the complete **73-test** regression, physics, security, CLI, MCP, and scalability suite:
+Run the complete **78-test** regression, physics, security, CLI, MCP, and scalability suite:
 
 ```bash
 python3 -m unittest discover -s tests -v

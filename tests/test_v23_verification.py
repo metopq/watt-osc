@@ -129,7 +129,7 @@ class TestV23Verification(unittest.TestCase):
         rc_trn = cli_main(["tournament", str(repo_root / "examples" / "synced_4job_cluster.json"), "--format", "json"])
         self.assertEqual(rc_trn, 0)
 
-        self.assertEqual(len(TOOLS), 11)
+        self.assertEqual(len(TOOLS), 12)
         aud_mcp = _handle_tool_call("watt_osc_scientific_audit", {}, allowed_root=repo_root)
         self.assertTrue(aud_mcp["audit_passed"])
         trn_mcp = _handle_tool_call(
