@@ -1,4 +1,4 @@
-"""Reproducible experimental benchmark suite for watt-osc v2.0.0."""
+"""Reproducible experimental benchmark suite for watt-osc v2.3.0."""
 
 from __future__ import annotations
 

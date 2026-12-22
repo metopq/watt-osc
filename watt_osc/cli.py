@@ -21,7 +21,9 @@ from .sarif import to_sarif
 from .scheduler_patch import emit_scheduler_patch
 from .simulator import simulate_campus_twin, simulate_trace
 from .spectral import analyze_spectral
+from .scientific_audit import run_scientific_audit
 from .stagger import optimize_phase_stagger
+from .tournament import run_algorithm_tournament
 from .time_domain import analyze_time_domain
 
 
@@ -311,6 +313,43 @@ def _cmd_nerc(args: argparse.Namespace) -> int:
     return 0
 
 
+
+def _cmd_audit(args: argparse.Namespace) -> int:
+    root = Path(args.repo_root).resolve() if args.repo_root else Path.cwd()
+    res = run_scientific_audit(root)
+    adv = res["adversarial_summary"]
+    counts = res["claim_classification_counts"]
+    text = json.dumps(res, indent=2) if args.format == "json" else (
+        f"watt-osc Scientific Audit\n"
+        f"  Passed:          {res['audit_passed']}\n"
+        f"  Claims audited:  {sum(counts.values())} ({counts})\n"
+        f"  Adversarial:     {adv['passed']}/{adv['total']}\n"
+        f"  README MathJax:  {'CLEAN' if res['readme_mathjax_clean'] else 'ISSUES'}\n"
+        f"  Issues:          {res['issue_count']}"
+    )
+    if args.output:
+        Path(args.output).write_text(text + "\n", encoding="utf-8")
+    else:
+        print(text)
+    return 0 if res["audit_passed"] else 1
+
+
+def _cmd_tournament(args: argparse.Namespace) -> int:
+    jobs, sr = load_jobs(args.jobs_json)
+    res = run_algorithm_tournament(jobs, sr)
+    text = json.dumps(res, indent=2) if args.format == "json" else (
+        f"watt-osc Algorithm Tournament\n"
+        f"  Winner:          {res['winner']}\n"
+        f"  Valid solvers:   {res['valid_algorithm_count']}/{len(res['rankings'])}\n"
+        f"  Rejected:        {res['rejected_algorithm_count']}"
+    )
+    if args.output:
+        Path(args.output).write_text(text + "\n", encoding="utf-8")
+    else:
+        print(text)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="watt-osc",
@@ -421,6 +460,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_nerc.add_argument("--format", choices=("text", "json"), default="text")
     p_nerc.add_argument("--output")
     p_nerc.set_defaults(func=_cmd_nerc)
+
+    p_aud = sub.add_parser("audit", help="Run independent scientific claim, MathJax, and adversarial audit.")
+    p_aud.add_argument("--repo-root", help="Repository root directory (default: CWD).")
+    p_aud.add_argument("--format", choices=("text", "json"), default="text")
+    p_aud.add_argument("--output")
+    p_aud.set_defaults(func=_cmd_audit)
+
+    p_trn = sub.add_parser("tournament", help="Run constraint-gated phase-optimization algorithm tournament.")
+    p_trn.add_argument("jobs_json", help="Path to multi-job cluster JSON.")
+    p_trn.add_argument("--format", choices=("text", "json"), default="text")
+    p_trn.add_argument("--output")
+    p_trn.set_defaults(func=_cmd_tournament)
 
     p_mcp = sub.add_parser("mcp", help="Run sandboxed JSON-RPC 2.0 MCP server over stdio.")
     p_mcp.add_argument("--allowed-root", help="Root directory sandbox for file reads (default: CWD).")

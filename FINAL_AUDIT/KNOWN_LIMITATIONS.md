@@ -1,8 +1,7 @@
-# FINAL_AUDIT — Known Limitations & Scope Boundaries
+# Known Limitations & Non-Goals (v2.3.0)
 
-1. **No Full 3-Phase EMT / Nonlinear AC Power-Flow Solver:** `watt-osc` analyzes active-power time series and optional 3-phase summary channels (`V`, `P`, `Q`, `f`). It does **not** solve nonlinear Newton-Raphson power flow, electromagnetic transients (EMT), or protective relay coordination—use ETAP, DIgSILENT PowerFactory, PSCAD, OpenDSS, or pandapower for those studies.
-2. **No IEEE 519-2022 Certification from Active Power Alone:** `compliance.py` explicitly returns `UNVERIFIABLE_NEEDS_VI_WAVEFORMS` for IEEE 519 because true voltage/current harmonic distortion requires kHz-sampled 3-phase $V/I$ waveforms.
-3. **Pure-Python Compute Ceiling:** Maintaining zero runtime dependencies means 16,000-sample analysis takes ~3.96 s in pure Python 3.11 (vs. milliseconds in C/NumPy). Continuous multi-hour kHz streams should be windowed or downsampled to 50–100 Hz before ingestion.
-4. **No Closed-Loop Grid or GPU Actuation:** By design, `watt-osc` is a read-only advisory, auditing, and patch-emission tool (`direct_grid_control: false`, `human_approval_required: true`). It does not directly throttle GPUs or dispatch BESS inverters in real time.
-5. **Phase-Stagger Feasibility Boundary:** Zero-waste phase staggering requires multiple independent periodic workloads with scheduling slack. Single monolithic training runs or aperiodic emergency disconnects require hardware storage (`bess.py`) or grid-side mitigation, which `stagger.py` explicitly flags via `hardware_intervention_required: true`.
-6. **Linear AR($p$) Forecasting Scope:** `ar_yule_walker` achieves sub-0.05 MW RMSE on stationary periodic oscillations but cannot forecast unannounced external grid faults, hardware failures, or manual job terminations.
+1. **No Live Field Telemetry Proof (`CLM-10`, Class F):** Public `>= 50 Hz` AI-campus DFR + synchronized GPU power traces are not openly published; sub-synchronous validation relies on synthetic Dominion-class waveforms and public 10 Hz Fingrid frequency data.
+2. **Reduced-Order Grid Model:** `grid_physics.py` provides fast screening (SCR, X/R-aware $\Delta V/V\%$, THDL, spectral entropy), not full EMT transient simulation.
+3. **No Direct Hardware/Breaker Control:** By design, `watt-osc` is advisory-only (`direct_grid_control: false`); all SLURM/K8s patches require human engineering review.
+4. **Non-Periodic Causal Boundary Cost:** In causal finite-horizon mode (`periodic=False`), shifting jobs introduces pre-launch idle wait energy and defers tail work past the observation window; `stagger.py` reports both explicitly rather than claiming zero overhead.
+5. **Single Monolithic Job Limit:** When $M=1$ or one job's harmonic amplitude exceeds the sum of all other jobs (proven by `compute_harmonic_cancellation_bound`), software staggering cannot cancel the oscillation and physical storage (supercapacitor/flywheel/BESS) is required.

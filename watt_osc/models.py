@@ -70,6 +70,9 @@ class JobWaveform:
     priority: int = 1
     max_shift_s: float = 5.0
     rack_group: str = "default"
+    gpu_count: int = 0
+    deadline_s: Optional[float] = None
+    idle_power_mw: Optional[float] = None
 
 
 @dataclass

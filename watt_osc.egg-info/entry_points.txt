@@ -1,0 +1,2 @@
+[console_scripts]
+watt-osc = watt_osc.cli:main

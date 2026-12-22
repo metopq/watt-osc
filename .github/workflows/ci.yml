@@ -41,3 +41,6 @@ jobs:
 
       - name: Run reproducible benchmark suite
         run: PYTHONPATH=. python3 BENCHMARKS/run_benchmarks.py
+
+      - name: Run independent scientific audit & adversarial suite
+        run: python3 -m watt_osc audit --format json

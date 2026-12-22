@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "watt-osc"
-version = "2.2.0"
+version = "2.3.0"
 description = "Zero-dependency AI data center power intelligence platform: FFT/Welch/STFT/Haar MRA, constrained phase optimization, hybrid BESS TCO, forecasting, and NERC/IEEE readiness."
 readme = "README.md"
 license = { text = "MIT" }

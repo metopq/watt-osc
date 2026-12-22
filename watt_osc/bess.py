@@ -96,8 +96,11 @@ def _evaluate_technology(
     horizon_years: float = 10.0,
     discount_rate: float = 0.08,
     electricity_usd_per_mwh: float = 65.0,
+    spec_overrides: Dict[str, float] | None = None,
 ) -> Dict[str, object]:
-    spec = STORAGE_TECHNOLOGIES[tech_key]
+    spec = dict(STORAGE_TECHNOLOGIES[tech_key])
+    if spec_overrides:
+        spec.update(spec_overrides)
     rte = float(spec["rte"])
     dod = float(spec["dod"])
     max_c = float(spec["max_c_rate"])
@@ -210,8 +213,24 @@ def size_bess(
 
     res = _rate_limited_residual(t, p, target_ramp_mw_per_s)
 
+    lfp_overrides: Dict[str, float] = {}
+    if abs(round_trip_efficiency - 0.90) > 1e-12:
+        lfp_overrides["rte"] = round_trip_efficiency
+    if abs(usable_soc_window - 0.80) > 1e-12:
+        lfp_overrides["dod"] = usable_soc_window
+    if abs(capex_usd_per_kwh - 280.0) > 1e-12:
+        lfp_overrides["capex_usd_per_kwh"] = capex_usd_per_kwh
+    if abs(capex_usd_per_kw - 150.0) > 1e-12:
+        lfp_overrides["capex_usd_per_kw"] = capex_usd_per_kw
+
     all_tech = {
-        k: _evaluate_technology(k, t, res, electricity_usd_per_mwh=electricity_usd_per_mwh)
+        k: _evaluate_technology(
+            k,
+            t,
+            res,
+            electricity_usd_per_mwh=electricity_usd_per_mwh,
+            spec_overrides=(lfp_overrides if k == "lfp" and lfp_overrides else None),
+        )
         for k in STORAGE_TECHNOLOGIES
     }
 
@@ -270,5 +289,6 @@ def size_bess(
             "combined_capex_usd": round(hybrid_capex, 0),
             "combined_lifecycle_tco_10yr_usd": round(hybrid_tco, 0),
         },
+        "overrides_applied": lfp_overrides,
         "sensitivity": sensitivity,
     }

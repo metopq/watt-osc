@@ -26,6 +26,7 @@ from .io_utils import compute_risk_score, load_jobs, load_profile, load_trace
 from .nerc import build_nerc_report
 from .spectral import analyze_spectral
 from .stagger import optimize_phase_stagger
+from .tournament import run_algorithm_tournament
 from .time_domain import analyze_time_domain
 
 
@@ -146,6 +147,26 @@ TOOLS: List[Dict[str, object]] = [
             "required": ["trace_path"],
         },
     },
+    {
+        "name": "watt_osc_scientific_audit",
+        "description": "Run the executable scientific claim verification, README MathJax lint, and 7-vector adversarial suite.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+        },
+    },
+    {
+        "name": "watt_osc_algorithm_tournament",
+        "description": "Run the constraint-gated multi-algorithm optimization tournament on a multi-job JSON file.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "jobs_path": {"type": "string", "description": "Path to multi-job JSON inside allowed root."},
+            },
+            "required": ["jobs_path"],
+        },
+    },
 ]
 
 
@@ -246,6 +267,13 @@ def _handle_tool_call(
             capacity_mw=float(args.get("capacity_mw", 100.0)),
             voltage_kv=float(args.get("voltage_kv", 230.0)),
         )
+    elif name == "watt_osc_scientific_audit":
+        from .scientific_audit import run_scientific_audit
+        out = run_scientific_audit(allowed_root)
+    elif name == "watt_osc_algorithm_tournament":
+        fp = _resolve_safe_path(str(args["jobs_path"]), allowed_root)
+        jobs, sr = load_jobs(fp)
+        out = run_algorithm_tournament(jobs, sr)
     else:
         raise ValueError(f"Unknown MCP tool: {name}")
 
